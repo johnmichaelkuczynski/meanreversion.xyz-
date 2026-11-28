@@ -5,10 +5,14 @@ from clean_presentation import apply_clean_presentation
 from zhi_branding import render_zhi_branding
 from auth import render_google_login
 from ticker_access import resume_ticker_purchase
+from visitor_counter import render_visitor_counter
 
 
 st.set_page_config(page_title="Mean Reversion", layout="wide")
 apply_clean_presentation()
+
+with st.container(key="public_visitor_corner"):
+    render_visitor_counter()
 
 branding, account = st.columns([4, 2], vertical_alignment="center")
 with branding:

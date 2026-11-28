@@ -44,6 +44,7 @@ def _connect():
     return psycopg2.connect(dsn, connect_timeout=4)
 
 
+@st.cache_data(ttl=30, show_spinner=False)
 def get_visit_counts():
     with _connect() as connection:
         with connection.cursor() as cursor:
@@ -113,6 +114,7 @@ def record_visit(visitor_id, session_id):
     return int(row[0]), int(row[1])
 
 
+@st.fragment(run_every="60s")
 def render_visitor_counter():
     try:
         headers = st.context.headers
@@ -129,18 +131,47 @@ def render_visitor_counter():
             counts = record_visit(visitor_id, session_id)
             st.session_state._visitor_counted_session = session_id
             st.session_state._public_visit_counts = counts
-        elif counts is None:
-            counts = get_visit_counts()
+        else:
+            refreshed = get_visit_counts()
+            # A shared cached read must never replace a newer recorded count.
+            if counts is None or refreshed[0] >= counts[0]:
+                counts = refreshed
             st.session_state._public_visit_counts = counts
     except Exception:
-        counts = None
+        # Keep a real previously observed count during a temporary outage.
+        pass
 
-    if counts is not None:
-        _, unique = counts
-        st.markdown(
-            f'<div title="Anonymous browser estimate; no names or contact details are stored." '
-            'style="margin:.25rem 0 0;text-align:center;color:#64748b;'
-            'font-size:.68rem;line-height:1.2;white-space:nowrap;">'
-            f'Visitors <span style="color:#475569;font-weight:600;">{unique:,}</span></div>',
-            unsafe_allow_html=True,
-        )
+    value = f"{int(counts[1]):,}" if counts is not None else "unavailable"
+    st.markdown(
+        """
+        <style>
+        /* Keep the native wrapper out of the page flow as well as its contents. */
+        [data-testid="stLayoutWrapper"]:has(> .st-key-public_visitor_corner),
+        .st-key-public_visitor_corner {
+            position: fixed;
+            top: 3.25rem;
+            right: 1rem;
+            width: max-content !important;
+            max-width: calc(100vw - 2rem);
+            z-index: 1000;
+        }
+        .public-visitor-counter {
+            padding: .3rem .55rem;
+            border: 1px solid #dbe3ec;
+            border-radius: 6px;
+            background: #f8fafc;
+            color: #64748b;
+            font-size: .78rem;
+            line-height: 1.3;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+        .public-visitor-counter strong { color: #475569; font-weight: 600; }
+        </style>
+        """
+        '<div class="public-visitor-counter" role="status" '
+        'title="Estimated unique visitors, using anonymous browser/network identifiers. '
+        'No names or contact details are stored.">'
+        f'Visitors <strong>{value}</strong></div>',
+        unsafe_allow_html=True,
+    )
