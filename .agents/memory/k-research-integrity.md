@@ -14,3 +14,14 @@ temporal ranks cannot establish cross-sectional investment-selection ability.
 Do not change frozen rank boundaries after reading outcomes to make an empty
 comparison usable. A new protocol must distinguish exploratory development
 from evaluation on genuinely unseen outcomes.
+
+Cloning a financial workspace for another ticker reuses the implementation,
+not its empirical success rates, frozen calibration, or archived evidence.
+
+**Why:** SOXL outcomes do not establish TQQQ probabilities or validate its signals.
+An identical interface and formula still require instrument-specific observations.
+
+**How to apply:** Freeze and evaluate the new instrument separately, retaining
+failed, sparse, and unavailable results. Do not merely rename the original
+instrument's historical reports. Reused historical studies remain retrospective,
+not prospective confirmation.

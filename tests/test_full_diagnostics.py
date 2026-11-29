@@ -54,6 +54,36 @@ class DiagnosticsHTTPTests(AsyncHTTPTestCase):
         assert response.code == 200
         assert json.loads(response.body)["id"] == "a" * 32
 
+    def test_tqqq_request_uses_its_own_diagnostic_registry(self):
+        from tqqq_workspace import engine_module
+        tqqq = engine_module("full_diagnostics")
+        with patch.object(diagnostics, "start_job") as original, \
+                patch.object(tqqq, "start_job", return_value="c" * 32) as start:
+            response = self.fetch("/api/diagnostics/run", method="POST",
+                                  headers={"Content-Type": "application/json"},
+                                  body='{"instrument":"TQQQ"}')
+        assert response.code == 200
+        original.assert_not_called()
+        start.assert_called_once()
+
+    def test_tqqq_status_finds_the_separate_registry(self):
+        from tqqq_workspace import engine_module
+        tqqq = engine_module("full_diagnostics")
+        with patch.object(diagnostics, "_jobs", {}), \
+                patch.object(tqqq, "_jobs", {"c" * 32: {
+                    "running": False, "checks": [], "_started": 123}}):
+            response = self.fetch("/api/diagnostics/" + "c" * 32)
+        assert response.code == 200
+        assert "_started" not in json.loads(response.body)
+
+    def test_unknown_instrument_cannot_launch_an_arbitrary_module(self):
+        with patch.object(diagnostics, "start_job") as start:
+            response = self.fetch("/api/diagnostics/run", method="POST",
+                                  headers={"Content-Type": "application/json"},
+                                  body='{"instrument":"untrusted"}')
+        assert response.code == 400
+        start.assert_not_called()
+
     def test_cross_origin_job_is_rejected(self):
         with patch.object(diagnostics, "start_job") as start:
             response = self.fetch("/api/diagnostics/run", method="POST", body="{}",

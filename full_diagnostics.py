@@ -297,8 +297,21 @@ class DiagnosticsRun(tornado.web.RequestHandler):
             self.set_status(415)
             self.finish({"error": "JSON requests required."})
             return
+        try:
+            payload = json.loads(self.request.body or b"{}")
+            instrument = payload.get("instrument", "SOXL")
+            if instrument not in {"SOXL", "TQQQ"}:
+                raise ValueError("Unsupported instrument")
+        except (ValueError, TypeError, AttributeError):
+            self.set_status(400)
+            self.finish({"error": "Select SOXL or TQQQ."})
+            return
+        start = start_job
+        if instrument == "TQQQ":
+            from tqqq_workspace import engine_module
+            start = engine_module("full_diagnostics").start_job
         self.set_header("Cache-Control", "no-store")
-        self.finish({"id": start_job(f"http://127.0.0.1:{self.port}")})
+        self.finish({"id": start(f"http://127.0.0.1:{self.port}")})
 
 
 class DiagnosticsStatus(tornado.web.RequestHandler):
@@ -306,6 +319,15 @@ class DiagnosticsStatus(tornado.web.RequestHandler):
         with _lock:
             job = _jobs.get(job_id)
             report = {k: v for k, v in job.items() if not k.startswith("_")} if job else None
+        if report is None:
+            # Only consult the independent job registry if it was initialized.
+            # Polling an unknown ID must not import or start a workspace.
+            module = sys.modules.get("tqqq_workspace.engine.full_diagnostics")
+            if module is not None:
+                with module._lock:
+                    job = module._jobs.get(job_id)
+                    report = {k: v for k, v in job.items()
+                              if not k.startswith("_")} if job else None
         self.set_header("Cache-Control", "no-store")
         if report is None:
             self.set_status(404)

@@ -246,7 +246,7 @@ async def run(port):
     if os.environ.get("STRIPE_SECRET_KEY") and database_url():
         scripts.append("stripe_webhook.py")
     if os.environ.get("SOXL_DISABLE_WORKER") != "1":
-        scripts += ["market_state_worker.py", "benchmark_quotes.py"]
+        scripts += ["market_state_worker.py", "benchmark_quotes.py", "tqqq_market_worker.py"]
     processes = [subprocess.Popen([sys.executable, script]) for script in scripts]
     try:
         while True:

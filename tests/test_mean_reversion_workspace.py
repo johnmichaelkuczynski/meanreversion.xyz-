@@ -54,11 +54,13 @@ def test_mean_reversion_and_soxl_have_separate_pages():
     pages = [node for node in ast.walk(tree)
              if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
              and node.func.attr == "Page"]
-    assert len(pages) == 2
+    assert len(pages) == 3
     assert pages[0].args[0].id == "render_mean_reversion_workspace"
     assert any(kw.arg == "default" and kw.value.value is True for kw in pages[0].keywords)
     assert pages[1].args[0].value == "app.py"
     assert any(kw.arg == "url_path" and kw.value.value == "soxl" for kw in pages[1].keywords)
+    assert pages[2].args[0].value == "tqqq.py"
+    assert any(kw.arg == "url_path" and kw.value.value == "tqqq" for kw in pages[2].keywords)
     assert "render_mean_reversion_workspace" not in Path("app.py").read_text()
     assert 'with_name("main.py")' in Path("streamlit_backend.py").read_text()
 

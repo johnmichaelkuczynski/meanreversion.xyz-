@@ -24,7 +24,7 @@
 - [Winner scoring contract](winner-logic-contract.md) — seven-year recency-weighted straight mean, excursion Pull, 12% growth threshold; never certify missing reference values.
 - [Landing chart priority](landing-chart-priority.md) — large black stock facts and ticker input first; duplicate input below the chart; all SOXL/SRH content on page 2.
 - [Price scenario validation](price-scenario-validation.md) — observed entry closes cannot validate same-date counterfactual prices; retrospective holdouts are not prospective trials.
-- [K research integrity](k-research-integrity.md) — reused SOXL history is not a fresh holdout; retain failed and empty tied-rank comparisons rather than tuning them.
+- [K research integrity](k-research-integrity.md) — reused SOXL holdouts are not fresh; TQQQ clones need their own data and reports; retain failed and empty ranks.
 - [Streamlit component actions](streamlit-component-action-echoes.md) — visual toggles stay browser-local; server actions use callbacks; verify updates reach already-open tabs.
 - [Multipage component registration](streamlit-page-components.md) — declare custom iframe components from imported modules; page script namespaces can fail caller inspection.
 - [One-button diagnostics](diagnostics-contract.md) — one action, explicit evidence and coverage limits; isolated exercises must never alter the user's chart.
