@@ -29,6 +29,15 @@ price ID they provided.
 products or prices. A lookup failure is a configuration blocker, not permission
 to select another offer.
 
+The user has added a monthly subscription alongside the existing annual
+subscription; these are separate Stripe prices.
+
+**Why:** The user explicitly identified the existing subscription as annual
+and the newly added subscription as monthly.
+
+**How to apply:** Keep the two billing intervals distinct; a monthly Price ID
+does not replace the annual Price ID or require a different Stripe API key.
+
 Keep workspace and external Coolify payment verification separate.
 
 **Why:** The user configures Coolify's runtime environment separately. A
