@@ -1,10 +1,19 @@
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from unittest.mock import MagicMock
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
+import visitor_counter
 from visitor_counter import anonymous_visitor_id, normalize_visitor_id
+
+
+@pytest.fixture(autouse=True)
+def isolated_verified_count(monkeypatch):
+    monkeypatch.setattr(visitor_counter, "_last_verified_counts", None)
+    visitor_counter.get_visit_counts.clear()
 
 
 class VisitorCounterTests(unittest.TestCase):
@@ -65,7 +74,7 @@ st.button("Rerun")
 
 def test_public_counter_is_fixed_in_corner_without_requiring_login():
     with patch("visitor_counter.record_visit", return_value=(1500, 1234)) as record:
-        app = AppTest.from_string(COUNTER_SCRIPT).run()
+        app = AppTest.from_string(COUNTER_SCRIPT, default_timeout=10).run()
     assert not app.exception
     markup = app.markdown[0].value
     assert "Visitors <strong>1,234</strong>" in markup
@@ -100,7 +109,8 @@ def test_older_shared_read_cannot_reduce_a_newer_count():
 
 
 def test_unavailable_counter_is_visible_honest_and_retries():
-    with patch("visitor_counter.record_visit", side_effect=[RuntimeError("offline"), (1, 1)]) as record:
+    with patch("visitor_counter.record_visit", side_effect=[RuntimeError("offline"), (1, 1)]) as record, \
+         patch("visitor_counter.get_visit_counts", side_effect=RuntimeError("offline")):
         app = AppTest.from_string(COUNTER_SCRIPT).run()
         assert not app.exception
         assert "Visitors <strong>unavailable</strong>" in app.markdown[0].value
@@ -117,3 +127,60 @@ def test_read_failure_retains_real_previously_recorded_number():
         app.button[0].click().run()
         assert not app.exception
         assert "Visitors <strong>9</strong>" in app.markdown[0].value
+
+
+def test_failed_record_reads_existing_count_and_retries_recording_on_rerun():
+    with patch("visitor_counter.record_visit",
+               side_effect=[RuntimeError("private-connection-details"), (45, 12)]) as record, \
+         patch("visitor_counter.get_visit_counts", return_value=(44, 11)) as read:
+        app = AppTest.from_string(COUNTER_SCRIPT).run()
+        assert "Visitors <strong>11</strong>" in app.markdown[0].value
+        assert "_visitor_counted_session" not in app.session_state
+        read.assert_called_once()
+        app.button[0].click().run()
+        assert "Visitors <strong>12</strong>" in app.markdown[0].value
+        assert record.call_count == 2
+
+
+def test_other_session_keeps_a_real_verified_total_during_database_outage(caplog):
+    with patch("visitor_counter.record_visit", return_value=(44, 11)):
+        first = AppTest.from_string(COUNTER_SCRIPT).run()
+    with patch("visitor_counter.record_visit", side_effect=RuntimeError("PRIVATE_DB_URL")), \
+         patch("visitor_counter.get_visit_counts", side_effect=RuntimeError("PRIVATE_DB_URL")):
+        second = AppTest.from_string(COUNTER_SCRIPT).run()
+    assert not first.exception and not second.exception
+    assert "Visitors <strong>11</strong>" in second.markdown[0].value
+    assert "Visitor counter record failed (RuntimeError)" in caplog.text
+    assert "PRIVATE_DB_URL" not in caplog.text
+
+
+def test_counter_connection_is_closed_after_read_and_after_failure():
+    for fail in (False, True):
+        visitor_counter.get_visit_counts.clear()
+        conn = MagicMock()
+        cur = conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.return_value = (44, 11)
+        if fail:
+            cur.execute.side_effect = RuntimeError("DB unavailable")
+        with patch("visitor_counter._connect", return_value=conn):
+            if fail:
+                with pytest.raises(RuntimeError):
+                    visitor_counter.get_visit_counts()
+            else:
+                assert visitor_counter.get_visit_counts() == (44, 11)
+        conn.close.assert_called_once()
+
+
+def test_pool_compatible_timeouts_are_transaction_local_not_startup_options():
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    cur.fetchone.return_value = (44, 11)
+    with patch("visitor_counter.database_url", return_value="test-dsn"), \
+         patch("visitor_counter.psycopg2.connect", return_value=conn) as connect:
+        assert visitor_counter.get_visit_counts() == (44, 11)
+    connect.assert_called_once_with("test-dsn", connect_timeout=2)
+    statements = [call.args[0].strip() for call in cur.execute.call_args_list]
+    assert statements[:2] == [
+        "SET LOCAL statement_timeout = 1500",
+        "SET LOCAL lock_timeout = 1000",
+    ]

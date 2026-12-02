@@ -13,6 +13,7 @@ import importlib
 import importlib.abc
 import importlib.util
 import json
+import linecache
 import os
 from pathlib import Path
 import re
@@ -225,6 +226,15 @@ class CloneSource(ast.NodeTransformer):
             return ast.copy_location(ast.Name(id="__instrument_state", ctx=node.ctx), node)
         return self.generic_visit(node)
 
+    def visit_Name(self, node):
+        # Filesystem lookups keep their original base directories, while frame
+        # inspection must see a unique private module filename (see the loader).
+        if node.id == "__file__":
+            return ast.copy_location(
+                ast.Name(id="__instrument_source_file", ctx=node.ctx), node,
+            )
+        return node
+
     def visit_BinOp(self, node):
         node = self.generic_visit(node)
         if (isinstance(node.op, ast.Div) and isinstance(node.right, ast.Constant)
@@ -300,6 +310,7 @@ def compile_clone(name, assets=None):
     support = ast.parse(
         "from tqqq_workspace.state import session_state as __instrument_state, widget_key as __instrument_key\n"
         "from tqqq_workspace import private_module as __instrument_module\n"
+        f"__instrument_source_file = {str(path)!r}\n"
     ).body
     offset = 0
     while offset < len(tree.body) and (
@@ -309,7 +320,12 @@ def compile_clone(name, assets=None):
         offset += 1
     tree.body[offset:offset] = support
     ast.fix_missing_locations(tree)
-    return compile(tree, str(path), "exec")
+    filename = str(GENERATED / "python" / path.relative_to(ROOT))
+    # inspect.getmodule(frame) keys its module cache by filename. Sharing the
+    # SOXL filename let either page overwrite the other's component registration.
+    # A linecache entry also preserves inspect.getsource/cache hashing support.
+    linecache.cache[filename] = (len(source), None, source.splitlines(keepends=True), filename)
+    return compile(tree, filename, "exec")
 
 
 def _configure_module(module, original):
@@ -393,7 +409,7 @@ class InstrumentLoader(importlib.abc.Loader):
         return None
 
     def exec_module(self, module):
-        module.__file__ = str(SOURCES[self.original])
+        module.__file__ = str(GENERATED / "python" / SOURCES[self.original].relative_to(ROOT))
         exec(compile_clone(exchange_tickers(self.original)), module.__dict__)
         _configure_module(module, self.original)
 

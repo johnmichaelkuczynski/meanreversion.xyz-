@@ -26,7 +26,7 @@
 - [Price scenario validation](price-scenario-validation.md) — observed entry closes cannot validate same-date counterfactual prices; retrospective holdouts are not prospective trials.
 - [K research integrity](k-research-integrity.md) — reused SOXL holdouts are not fresh; TQQQ clones need their own data and reports; retain failed and empty ranks.
 - [Streamlit component actions](streamlit-component-action-echoes.md) — visual toggles stay browser-local; server actions use callbacks; verify updates reach already-open tabs.
-- [Multipage component registration](streamlit-page-components.md) — declare custom iframe components from imported modules; page script namespaces can fail caller inspection.
+- [Multipage component registration](streamlit-page-components.md) — importable helpers and distinct clone source identities prevent caller-inspection failures and cross-page asset collisions.
 - [One-button diagnostics](diagnostics-contract.md) — one action, explicit evidence and coverage limits; isolated exercises must never alter the user's chart.
 - [ARM64 Python wheels](arm64-python-wheels.md) — cross-platform pip builds need several compatible manylinux tags, not only the newest tag.
 - [Schwab market-data ownership](schwab-market-data.md) — use the owner's keys directly for Coolify portability; registered OAuth callback is on soxl.ai.

@@ -1,11 +1,28 @@
 import hashlib
 import hmac
+import logging
 import os
+import threading
 import uuid
+from contextlib import closing
 
 import psycopg2
 import streamlit as st
 from database_config import database_url
+
+_last_verified_counts = None
+_counts_lock = threading.Lock()
+
+
+def _remember_counts(counts):
+    """Only retain actual database observations, never an invented total."""
+    global _last_verified_counts
+    with _counts_lock:
+        if counts is not None and (
+            _last_verified_counts is None or counts[0] >= _last_verified_counts[0]
+        ):
+            _last_verified_counts = counts
+        return _last_verified_counts
 
 
 def normalize_visitor_id(value):
@@ -41,13 +58,21 @@ def _connect():
     dsn = database_url()
     if not dsn:
         raise RuntimeError("Database connection is unavailable")
-    return psycopg2.connect(dsn, connect_timeout=4)
+    return psycopg2.connect(dsn, connect_timeout=2)
+
+
+def _bound_queries(cursor):
+    # The external pool rejects timeout GUCs in connection startup options.
+    # Transaction-local settings work with pooling and cannot leak to others.
+    cursor.execute("SET LOCAL statement_timeout = 1500")
+    cursor.execute("SET LOCAL lock_timeout = 1000")
 
 
 @st.cache_data(ttl=30, show_spinner=False)
 def get_visit_counts():
-    with _connect() as connection:
+    with closing(_connect()) as connection, connection:
         with connection.cursor() as cursor:
+            _bound_queries(cursor)
             cursor.execute(
                 """
                 SELECT total_visits, unique_visitors
@@ -64,8 +89,9 @@ def record_visit(visitor_id, session_id):
     session_id = normalize_visitor_id(session_id)
     if visitor_id is None or session_id is None:
         raise ValueError("Invalid anonymous visit identifier")
-    with _connect() as connection:
+    with closing(_connect()) as connection, connection:
         with connection.cursor() as cursor:
+            _bound_queries(cursor)
             cursor.execute(
                 """
                 INSERT INTO site_visitors (visitor_id)
@@ -125,9 +151,10 @@ def render_visitor_counter():
         st.session_state._public_visit_session_id = str(uuid.uuid4())
     session_id = st.session_state._public_visit_session_id
     counted = st.session_state.get("_visitor_counted_session")
-    counts = st.session_state.get("_public_visit_counts")
+    counts = st.session_state.get("_public_visit_counts") or _remember_counts(None)
+    needs_record = bool(visitor_id and session_id and counted != session_id)
     try:
-        if visitor_id and session_id and counted != session_id:
+        if needs_record:
             counts = record_visit(visitor_id, session_id)
             st.session_state._visitor_counted_session = session_id
             st.session_state._public_visit_counts = counts
@@ -137,9 +164,23 @@ def render_visitor_counter():
             if counts is None or refreshed[0] >= counts[0]:
                 counts = refreshed
             st.session_state._public_visit_counts = counts
-    except Exception:
-        # Keep a real previously observed count during a temporary outage.
-        pass
+    except Exception as exc:
+        # Log the failure category, never a DSN, address, token, or raw message.
+        logging.warning("Visitor counter %s failed (%s)",
+                        "record" if needs_record else "read", type(exc).__name__)
+        if needs_record:
+            # Recording failure does not mean the existing total is unreadable.
+            # Leave the visit uncounted so the next fragment run retries it.
+            try:
+                refreshed = get_visit_counts()
+                if counts is None or refreshed[0] >= counts[0]:
+                    counts = refreshed
+            except Exception as read_exc:
+                logging.warning("Visitor counter fallback read failed (%s)",
+                                type(read_exc).__name__)
+    counts = _remember_counts(counts)
+    if counts is not None:
+        st.session_state._public_visit_counts = counts
 
     value = f"{int(counts[1]):,}" if counts is not None else "unavailable"
     st.markdown(

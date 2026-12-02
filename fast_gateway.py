@@ -1,6 +1,7 @@
 """Small async gateway preserving Streamlit HTTP, cookies and WebSockets."""
 import asyncio
 import html
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,26 @@ from database_config import database_url
 BACKEND = "http://127.0.0.1:8501"
 state = None
 ready = False
+
+
+def framework_asset_root():
+    """Locate framework files without importing Streamlit before the listener."""
+    spec = importlib.util.find_spec("streamlit")
+    if spec is None or not spec.origin:
+        raise RuntimeError("Streamlit is not installed")
+    return str(Path(spec.origin).parent / "static" / "static")
+
+
+class FrameworkAsset(tornado.web.StaticFileHandler):
+    """Framework imports must remain available even while Streamlit reconnects."""
+    def set_extra_headers(self, path):
+        self.set_header("Cache-Control", "public, max-age=31536000, immutable")
+        if path.endswith(".js"):
+            self.set_header("Content-Type", "application/javascript")
+
+    def write_error(self, status_code, **kwargs):
+        self.set_header("Cache-Control", "no-store")
+        super().write_error(status_code, **kwargs)
 
 
 def websocket_origin_allowed(origin, host):
@@ -228,6 +249,7 @@ async def run(port):
     from stock_chart_api import StockHistory
     from mean_reversion_chart_assets import PlotlyRuntime
     application = tornado.web.Application([
+        (r"/static/(.*)", FrameworkAsset, {"path": framework_asset_root()}),
         (r"/api/mean-reversion/plotly\.js", PlotlyRuntime),
         (r"/api/chart/stock", StockHistory),
         (r"/auth/schwab/connect", Connect),
