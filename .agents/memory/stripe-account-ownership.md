@@ -100,3 +100,13 @@ local account/subscription links. A first legitimate checkout can introduce a ne
 Stripe customer, so its already reserved, server-bound purchase is ownership
 evidence. A failed database lookup is not proof of an unknown object: retain
 retry behavior rather than silently losing a real payment during an outage.
+
+After signature verification, events for prices or products outside Mean
+Reversion's annual/monthly offers must return HTTP 200 without further handling.
+
+**Why:** The user explicitly required unrelated catalog deliveries to do
+nothing, rather than causing retry errors through the shared Stripe account.
+
+**How to apply:** Filter explicit foreign catalog IDs before database access;
+retain signature checks, local ownership proofs, and retryable handling of
+genuine failures on this app's purchases.

@@ -19,6 +19,7 @@ IDENTITY = hashlib.sha256(b"scope-unit-user").hexdigest()
 @pytest.fixture(autouse=True)
 def configured_price(monkeypatch):
     monkeypatch.setenv("STRIPE_PRICE_ID", PRICE)
+    monkeypatch.delenv("STRIPE_PRICE_ID_MONTHLY_SUBSCRIPTION", raising=False)
 
 
 def delivery(kind="checkout.session.completed"):

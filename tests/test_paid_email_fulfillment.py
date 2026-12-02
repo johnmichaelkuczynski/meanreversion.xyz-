@@ -86,7 +86,7 @@ def test_invalid_checkout_never_records_verified_payment(invalid):
         "id": 1, "price_id": PRICE, "expected_amount": 150000,
         "expected_currency": "usd", "status": "open",
     }
-    if invalid in {"test", "missing-receipt"}:
+    if invalid in {"price", "test", "missing-receipt"}:
         webhook.process_event(cur, delivery, provider(session))
     else:
         with pytest.raises(ValueError):

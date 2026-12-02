@@ -15,7 +15,9 @@ import tornado.web
 from psycopg2.extras import RealDictCursor
 
 import db
-from stripe_event_scope import EVENTS, belongs_to_app, potential_app_event
+from stripe_event_scope import (
+    EVENTS, belongs_to_app, checkout_price_id, configured_price_ids, potential_app_event,
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS billing_webhook_events (
@@ -83,6 +85,8 @@ class StripeWebhook(tornado.web.RequestHandler):
             self.finish({"error": "Invalid Stripe signature or payload"})
             return
         payload = event.to_dict()
+        # Catalog/type filtering happens only after signature verification and
+        # before any ownership lookup, database connection, or queue write.
         if not potential_app_event(payload):
             self.finish({"received": True, "ignored": True})
             return
@@ -148,8 +152,10 @@ def process_event(cur, event, client):
         if session.get("livemode") is not True:
             raise ValueError("Checkout is not live")
         items = (session.get("line_items") or {}).get("data", [])
-        if not any(object_id(i.get("price")) == os.environ.get("STRIPE_PRICE_ID")
-                   for i in items):
+        expected_price = checkout_price_id(session)
+        if expected_price not in configured_price_ids() or not any(
+            object_id(i.get("price")) == expected_price for i in items
+        ):
             raise ValueError("Checkout price mismatch")
         customer = object_id(session.get("customer"))
         if session.get("status") != "complete":
