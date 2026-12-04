@@ -34,6 +34,115 @@ body { overflow-x: hidden; }
 
 .chart { width: 100%; min-height: 520px; }
 
+.chart-controls-open {
+  position: absolute;
+  z-index: 18;
+  top: 10px;
+  right: 12px;
+  min-height: 34px;
+  border: 1px solid #63748a;
+  border-radius: 5px;
+  padding: 6px 11px;
+  color: #f6f8fb;
+  background: #17263a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.chart-controls-open:hover { background: #2c415c; }
+.chart-controls-open:focus-visible,
+.future-controls button:focus-visible,
+.future-controls input:focus-visible,
+.future-controls-resize:focus-visible { outline: 3px solid #e9bd64; outline-offset: 2px; }
+
+.future-controls {
+  position: absolute;
+  z-index: 50;
+  top: 54px;
+  right: 12px;
+  width: 320px;
+  min-width: 270px;
+  max-width: calc(100% - 16px);
+  min-height: 260px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 9px;
+  color: #f5f7fa;
+  background: var(--navy);
+  box-shadow: 0 12px 32px rgba(12,21,33,.32);
+}
+.future-controls[hidden] { display: none !important; }
+.future-controls-handle {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(255,255,255,.13);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.future-controls-handle:active { cursor: grabbing; }
+.future-controls-kicker {
+  display: block;
+  margin-bottom: 2px;
+  color: #bdc8d6;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .13em;
+}
+.future-controls-handle strong { font-size: 16px; }
+.future-controls button {
+  min-height: 31px;
+  border: 1px solid #657488;
+  border-radius: 5px;
+  padding: 5px 8px;
+  color: #f6f8fb;
+  background: #20324a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.future-controls button:hover { background: #2c415c; }
+.future-close { background: transparent !important; }
+.future-controls-body { padding: 11px 13px 16px; }
+.future-horizon-label { min-height: 18px; margin: 0 0 7px; color: #ffdf9c; font-size: 12px; font-weight: 700; }
+.future-date-label { display: block; margin-bottom: 4px; color: #d4dbe4; font-size: 12px; font-weight: 700; }
+.future-date {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid #657488;
+  border-radius: 5px;
+  padding: 5px 8px;
+  color: #f6f8fb;
+  color-scheme: dark;
+  background: #20324a;
+  font: inherit;
+}
+.future-range-label { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; color: #b7c1ce; font-size: 11px; }
+.future-range-label output { color: #fff; font-size: 12px; font-weight: 750; }
+.future-years { display: block; width: 100%; height: 25px; margin: 3px 0 10px; accent-color: #e9bd64; cursor: ew-resize; touch-action: pan-y; }
+.future-presets, .future-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.future-actions { margin-top: 7px; }
+.future-actions #restore-view-button { border-color: #e9bd64; color: #ffdf9c; }
+.future-control-error { min-height: 0; margin: 7px 0 0; color: #ffaaa4; font-size: 11px; }
+.future-control-error:empty { display: none; }
+.future-controls-resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 18px;
+  height: 18px;
+  border-right: 3px double #fff;
+  border-bottom: 3px double #fff;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
 .hover-readout {
   position: absolute;
   z-index: 40;
@@ -325,4 +434,17 @@ body { overflow-x: hidden; }
   .readout.is-floating .panel-actions { gap: 5px; padding-right: 8px; padding-left: 8px; }
   .readout.is-floating .panel-button { padding-right: 7px; padding-left: 7px; font-size: 12px; }
   .readout.is-floating .drag-indicator { font-size: 10px; }
+  .future-controls {
+    position: fixed;
+    top: auto !important;
+    right: 6px !important;
+    bottom: 8px;
+    left: 6px !important;
+    width: auto !important;
+    min-width: 0;
+    max-width: none;
+    max-height: min(82dvh, 430px);
+    overflow-y: auto;
+  }
+  .chart-controls-open { top: 8px; right: 8px; }
 }

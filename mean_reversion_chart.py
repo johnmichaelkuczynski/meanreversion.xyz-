@@ -4,6 +4,7 @@ import json
 import hashlib
 from pathlib import Path
 
+import streamlit as st
 import streamlit.components.v1 as components
 
 
@@ -18,16 +19,26 @@ _channel_panel = components.declare_component(
 )
 
 
-def render_channel_chart(figure, primary, model, rows, selected_date):
+def render_channel_chart(figure, primary, model, rows, selected_date, *,
+                         future_figure=None, future_controls=None, on_action=None):
     """Pass the existing figure and calculated estimates; never recalculate odds."""
+    key = f"mean_reversion_workspace_chart_{_revision}"
+
+    def handle_change():
+        if on_action:
+            on_action(st.session_state.get(key))
+
     return _channel_panel(
         figure=json.loads(figure.to_json()),
+        future_figure=future_figure,
+        future_controls=future_controls,
         symbol=primary["symbol"] if primary else "",
         last_date=model.get("last_date") if model else None,
         selected_date=selected_date.isoformat() if selected_date else None,
         rows=rows,
         config={"displaylogo": False, "scrollZoom": True, "responsive": True},
         readout_height=640,
-        key=f"mean_reversion_workspace_chart_{_revision}",
+        key=key,
+        on_change=handle_change if on_action else None,
         default=None,
     )

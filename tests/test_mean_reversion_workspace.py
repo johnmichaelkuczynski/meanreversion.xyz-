@@ -3,7 +3,14 @@ import ast
 import json
 from pathlib import Path
 
+import pytest
 from streamlit.testing.v1 import AppTest
+
+
+@pytest.fixture(autouse=True)
+def no_live_quote_requests(monkeypatch):
+    import mean_reversion_readout
+    monkeypatch.setattr(mean_reversion_readout, "_current_quote", lambda symbol: None)
 
 
 SCRIPT = """
@@ -366,28 +373,92 @@ def test_projection_extends_one_hundred_years_with_three_straight_log_lines():
 
 def test_twenty_year_shortcut_extends_all_lines_without_changing_history_or_scores():
     from datetime import date
+    import mean_reversion_workspace as workspace
+    maximum = workspace._projection_control_limits({"dates": ["2026-11-18"]})[1]
     app = AppTest.from_string(SCRIPT, default_timeout=15).run()
     before = chart(app)
     scores = [metric.value for metric in app.metric if "hands score" in metric.label]
     app.button("mr_extend_twenty_years").click().run()
     assert not app.exception
-    assert app.date_input("mr_workspace_projection_date").value == date(2046, 11, 18)
+    assert app.date_input("mr_workspace_projection_date").value == maximum
     after = chart(app)
     assert after["data"][0] == before["data"][0]
     assert [metric.value for metric in app.metric if "hands score" in metric.label] == scores
     assert len(after["data"][1:]) == 3
     historical_count = len(before["data"][0]["x"])
     for previous, extended in zip(before["data"][1:], after["data"][1:]):
-        assert extended["x"][-1] == "2046-11-18"
+        assert extended["x"][-1] == maximum.isoformat()
         assert extended["y"][:historical_count] == previous["y"][:historical_count]
-    assert chart_args(app)["selected_date"] == "2046-11-18"
+    assert chart_args(app)["selected_date"] == maximum.isoformat()
     assert len(chart_args(app)["rows"]) == 3
     # This is a preset measured from the last close, not twenty more years per click.
     app.button("mr_extend_twenty_years").click().run()
-    assert app.date_input("mr_workspace_projection_date").value == date(2046, 11, 18)
+    assert app.date_input("mr_workspace_projection_date").value == maximum
     # Custom dates and shorter horizons remain available after using the shortcut.
     app.date_input("mr_workspace_projection_date").set_value(date(2036, 11, 18)).run()
     assert all(trace["x"][-1] == "2036-11-18" for trace in chart(app)["data"][1:])
+
+
+def test_default_has_three_future_years_and_restore_undoes_extension_and_zoom():
+    from datetime import date
+    import mean_reversion_workspace as workspace
+    app = AppTest.from_string(SCRIPT, default_timeout=15).run()
+    default_date = workspace._default_projection_date(date(2026, 11, 18))
+    assert default_date >= workspace._add_calendar_years(date.today(), 3)
+    assert app.date_input(workspace._DATE_INPUT).value == default_date
+    before = chart(app)
+    assert all(trace["x"][-1] == default_date.isoformat() for trace in before["data"][1:])
+    scores = [metric.value for metric in app.metric if "hands score" in metric.label]
+    app.button("mr_extend_twenty_years").click().run()
+    extended_revision = chart(app)["layout"]["uirevision"]
+    app.button("mr_restore_projection_view").click().run()
+    assert not app.exception
+    restored = chart(app)
+    assert app.date_input(workspace._DATE_INPUT).value == default_date
+    assert restored["data"] == before["data"]
+    assert restored["layout"]["yaxis"] == before["layout"]["yaxis"]
+    assert restored["layout"]["uirevision"] != extended_revision
+    assert [metric.value for metric in app.metric if "hands score" in metric.label] == scores
+    # Even at the default date, this action must reset a user's manual zoom.
+    revision = restored["layout"]["uirevision"]
+    app.button("mr_restore_projection_view").click().run()
+    assert chart(app)["layout"]["uirevision"] != revision
+
+
+def test_replacing_primary_and_restoring_keep_the_selected_ticker_and_comparisons():
+    from datetime import date
+    import mean_reversion_workspace as workspace
+    app = AppTest.from_string(SCRIPT, default_timeout=15).run()
+    app.text_input("mr_workspace_top_primary_input").input("AAPL")
+    app.button("mr_replace_primary_top").click().run()
+    app.text_input("mr_workspace_compare_input").input("MSFT").run()
+    next(b for b in app.button if b.label == "Add comparison").click().run()
+    before = chart(app)
+    app.button("mr_extend_twenty_years").click().run()
+    app.button("mr_restore_projection_view").click().run()
+    assert not app.exception
+    assert chart(app)["data"] == before["data"]
+    assert "TICKER: AAPL" in top_facts(app)
+    assert app.date_input(workspace._DATE_INPUT).value == workspace._default_projection_date(
+        date(2026, 11, 18)
+    )
+
+
+def test_three_year_default_handles_leap_days_and_does_not_lock_custom_dates():
+    from datetime import date
+    import mean_reversion_workspace as workspace
+    assert workspace._add_calendar_years(date(2024, 2, 29), 3) == date(2027, 2, 28)
+    script = SCRIPT.replace(
+        "workspace.render_mean_reversion_workspace()",
+        'workspace.st.session_state.setdefault(workspace._DATE_INPUT, date(2027, 11, 18))\n'
+        "workspace.render_mean_reversion_workspace()",
+    )
+    app = AppTest.from_string("from datetime import date\n"+script, default_timeout=15).run()
+    assert app.date_input(workspace._DATE_INPUT).value == workspace._default_projection_date(
+        date(2026, 11, 18)
+    )
+    app.date_input(workspace._DATE_INPUT).set_value(date(2027, 11, 18)).run()
+    assert app.date_input(workspace._DATE_INPUT).value == date(2027, 11, 18)
 
 
 def test_twenty_year_shortcut_handles_february_29_and_missing_chart(monkeypatch):
@@ -402,7 +473,10 @@ def test_twenty_year_shortcut_handles_february_29_and_missing_chart(monkeypatch)
     assert state[workspace._DATE_INPUT] == date(2100, 2, 28)
     state[workspace._PRIMARY] = {"dates": ["2024-02-29"]}
     workspace._extend_projection_twenty_years()
-    assert state[workspace._DATE_INPUT] == date(2044, 2, 29)
+    assert state[workspace._DATE_INPUT] == workspace._projection_control_limits(
+        state[workspace._PRIMARY]
+    )[1]
+    assert workspace._add_calendar_years(date(2024, 2, 29), 20) == date(2044, 2, 29)
 
 
 def test_mismatched_price_feed_cannot_silently_show_a_different_stock():

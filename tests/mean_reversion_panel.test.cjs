@@ -47,17 +47,25 @@ function harness() {
   const nodes = {};
   const document = {getElementById(id) { return nodes[id] ||= new Node(id); },
                     createElement() { return new Node(""); }};
-  const handlers = {}, messages = [], plots = [];
+  const handlers = {}, messages = [], plots = [], relayouts = [], restyles = [];
   const window = {
     matchMedia: () => ({matches:false}),
     parent: {postMessage: (message) => messages.push(message)},
     addEventListener: (name, fn) => { handlers[name] = fn; },
     removeEventListener: (name) => { delete handlers[name]; },
-    Plotly: {react: (...args) => { plots.push(args); return Promise.resolve(); }}
+    Plotly: {
+      react: (...args) => {
+        plots.push(args);
+        args[0].data = args[1]; args[0].layout = args[2];
+        return Promise.resolve();
+      },
+      relayout: (...args) => { relayouts.push(args); return Promise.resolve(); },
+      restyle: (...args) => { restyles.push(args); return Promise.resolve(); }
+    }
   };
   vm.runInNewContext(fs.readFileSync("components/mean_reversion_panel/panel.js", "utf8"),
                     {window, document, console});
-  return {nodes, handlers, messages, plots, render(args) {
+  return {nodes, handlers, messages, plots, relayouts, restyles, render(args) {
     handlers.message({data:{type:"streamlit:render", args}});
   }};
 }
@@ -93,6 +101,66 @@ test("ticker replacement updates the component's actual chart and readout data",
   h.render({...args,symbol:"",rows:[],figure:{data:[],layout:{}}});
   assert.equal(panel.hidden, true);
   assert.equal(h.plots.at(-1)[1].length, 0);
+});
+
+test("continuous edits survive stale props and commit once before accepting server acknowledgment", async () => {
+  const h = harness();
+  const bands = ["Upper trend", "Mean trend", "Lower trend"];
+  const controls = {
+    anchor_date:"2026-12-04", default_date:"2029-12-04",
+    maximum_date:"2046-12-04", acknowledged_action_id:null
+  };
+  const initial = {...args, selected_date:"2029-12-04", future_controls:controls,
+    figure:{data:[
+      {name:"SOXL · actual",x:["2010-01-01","2026-12-03"],y:[1,50]},
+      ...bands.map(name => ({name,x:["2010-01-01","2029-12-04"],y:[1,100]}))
+    ],layout:{xaxis:{},yaxis:{type:"log"}}},
+    future_figure:{data:bands.map(name => ({
+      name,x:["2010-01-01","2046-12-04"],y:[1,10000]
+    })),layout:{}}
+  };
+  h.render(initial);
+  await new Promise(setImmediate);
+  h.nodes["future-years"].value = helpers.dayDistance(controls.anchor_date, "2032-04-17");
+  h.nodes["future-years"].events.input();
+  assert.equal(h.plots.at(-1)[2].xaxis.range[1], "2032-04-17");
+  h.render(initial); // A width/height update must not revert an active drag.
+  assert.equal(h.plots.at(-1)[2].xaxis.range[1], "2032-04-17");
+  assert.equal(h.messages.filter(m => m.type === "streamlit:setComponentValue").length, 0);
+  h.nodes["future-years"].events.change();
+  const sent = h.messages.filter(m => m.type === "streamlit:setComponentValue");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].value.date, "2032-04-17");
+  assert.equal(sent[0].dataType, "json");
+  h.render(initial); // Stale data while waiting for that action's acknowledgment.
+  assert.equal(h.plots.at(-1)[2].xaxis.range[1], "2032-04-17");
+  h.render({...initial, selected_date:"2032-04-17",
+    future_controls:{...controls,acknowledged_action_id:sent[0].value.id}});
+  h.render({...initial, selected_date:"2035-09-01"});
+  assert.equal(h.plots.at(-1)[2].xaxis.range[1], "2035-09-01");
+  assert.equal(h.nodes["panel-symbol"].textContent, "SOXL");
+});
+
+test("Fit prices explicitly resets vertical zoom without changing the visible date range or server state", async () => {
+  const h = harness();
+  h.render({...args,figure:{data:[
+    {name:"Buy-zone plot floor",x:["2026-01-01","2027-01-01"],y:[.01,.01]},
+    {name:"Below buy zone",x:["2026-01-01","2027-01-01"],y:[8,10]},
+    {name:"SOXL · actual",x:["2026-01-01","2027-01-01","2027-10-01"],y:[20,30,100000]}
+  ],layout:{xaxis:{},yaxis:{type:"log"}}}});
+  await new Promise(setImmediate);
+  h.nodes.chart.layout.xaxis.range = ["2026-01-01","2027-01-01"];
+  h.nodes.chart.layout.yaxis.range = [8,9]; // A user's manual price zoom.
+  h.nodes["fit-prices-button"].events.click();
+  assert.equal(h.relayouts.length, 1);
+  const update = h.relayouts[0][1];
+  assert.ok(update["yaxis.range"][0] < Math.log10(20));
+  assert.ok(update["yaxis.range"][1] > Math.log10(30));
+  assert.ok(update["yaxis.range"][1] < 2, "off-screen future prices do not inflate the fit");
+  assert.equal(Object.keys(update).some(key => key.startsWith("xaxis")), false);
+  assert.equal(h.restyles.length, 1, "only the synthetic floor is adjusted");
+  assert.equal(h.restyles[0][2][0], 0);
+  assert.equal(h.messages.some(m => m.type === "streamlit:setComponentValue"), false);
 });
 
 test("right-edge growth shifts left instead of getting stuck at the viewport edge", () => {

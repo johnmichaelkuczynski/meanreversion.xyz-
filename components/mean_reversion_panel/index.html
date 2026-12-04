@@ -9,7 +9,43 @@
 <body>
   <main id="workspace" class="workspace" aria-label="Stock price chart and trend readout">
     <div id="plot-stage" class="plot-stage">
+      <button id="chart-controls-open" class="chart-controls-open" type="button"
+              aria-expanded="false" aria-controls="future-controls">Chart controls</button>
       <div id="chart" class="chart" aria-label="Interactive stock price chart"></div>
+      <aside id="future-controls" class="future-controls" aria-label="Chart controls" hidden>
+        <header id="future-controls-handle" class="future-controls-handle" tabindex="0"
+                aria-label="Move chart controls with arrow keys">
+          <div>
+            <span class="future-controls-kicker">VIEW WINDOW</span>
+            <strong>Future horizon</strong>
+          </div>
+          <button id="future-controls-close" class="future-close" type="button" aria-label="Close chart controls">Close</button>
+        </header>
+        <div class="future-controls-body">
+          <p id="future-horizon-label" class="future-horizon-label">Selected horizon</p>
+          <label class="future-date-label" for="future-date">End date</label>
+          <input id="future-date" class="future-date" type="date" aria-describedby="future-horizon-label future-control-error" disabled>
+          <label class="future-range-label" for="future-years">
+            <span id="future-min-label">0 years</span>
+            <output id="future-years-value" for="future-years">0 years</output>
+            <span id="future-max-label">Unavailable</span>
+          </label>
+          <input id="future-years" class="future-years" type="range" min="0" max="7305" step="1" value="0"
+                 aria-label="Future horizon in days" disabled>
+          <div class="future-presets" aria-label="Horizon presets">
+            <button id="preset-today" type="button" data-horizon-preset="today" disabled>Today</button>
+            <button id="preset-three-years" type="button" data-horizon-preset="3" disabled>3 years</button>
+            <button id="preset-twenty-years" type="button" data-horizon-preset="20" disabled>20 years</button>
+          </div>
+          <div class="future-actions">
+            <button id="fit-prices-button" type="button" disabled>Fit prices</button>
+            <button id="restore-view-button" type="button" disabled>Restore 3-year view</button>
+          </div>
+          <p id="future-control-error" class="future-control-error" role="status" aria-live="polite"></p>
+        </div>
+        <div id="future-controls-resize" class="future-controls-resize" role="separator" tabindex="0"
+             aria-label="Resize chart controls"></div>
+      </aside>
       <aside id="hover-readout" class="hover-readout" role="status"
              aria-label="Trend prices and probabilities at the hovered date" hidden>
         <strong id="hover-heading" class="hover-heading"></strong>
