@@ -21,3 +21,16 @@ documentation distinguishes entitlement-only exchange trades from reference pric
 
 **How to apply:** Accept the documented timestamped reference price, retain its
 reference classification, and never describe it as an executed exchange trade.
+
+Daily percentage changes must use the quote provider's previous close in both
+regular and extended trading. Do not replace a failed current quote with an
+older historical daily gain under a “Today” label.
+
+**Why:** The return strip showed a historical gain while the live stock was
+falling. Raw current quotes and adjusted historical bars are not interchangeable
+daily-return inputs, and an independently refreshed headline can outdate a
+static return strip.
+
+**How to apply:** Refresh the daily return independently of the drawing chart,
+show its observation time, and make missing/stale quotes or previous closes
+explicitly unavailable. Keep explicitly dated historical returns distinct.

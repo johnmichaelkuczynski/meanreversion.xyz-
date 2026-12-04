@@ -256,146 +256,14 @@ def render_primary_chart(**kwargs):
     with primary_chart_slot:
         return chart_component(**kwargs)
 
-def get_price_at_offset(df, days_ago):
-    target_date = df.index[-1] - timedelta(days=days_ago)
-    mask = df.index <= target_date
-    if mask.any():
-        return df.loc[mask, "Close"].iloc[-1]
-    return None
-
-
 last_close = data["Close"].iloc[-1]
 if quote and quote.get("price"):
     current_price = quote["price"]
 else:
     current_price = last_close
 
-if quote and quote.get("extended"):
-    latest_date = quote.get("session", "Extended hours")
-else:
-    latest_date = data.index[-1].strftime("%Y-%m-%d")
-
-periods = [
-    ("Today", 1),
-    ("1W", 7),
-    ("1M", 30),
-    ("1Y", 365),
-    ("5Y", 1825),
-    ("All Time", None),
-]
-
-period_data = []
-for label, days in periods:
-    if label == "Today":
-        if quote and quote.get("extended") and quote.get("prev_close"):
-            old_price = quote["prev_close"]
-        else:
-            old_price = get_price_at_offset(data, days)
-    elif days is None:
-        old_price = data["Close"].iloc[0]
-    else:
-        old_price = get_price_at_offset(data, days)
-    if old_price is not None and old_price > 0:
-        pct = (current_price - old_price) / old_price * 100
-        dollar = current_price - old_price
-        period_data.append((label, pct, dollar))
-    else:
-        period_data.append((label, None, None))
-
-def _lerp(a, b, t):
-    return int(round(a + (b - a) * t))
-
-
-def _pct_color(pct, full_saturation_at=25.0):
-    """Return (text_color, background_color) for a % change.
-
-    pct=0  -> neutral grey.  +pct -> deeper green as |pct| -> full_saturation_at.
-    -pct -> deeper red.  Above full_saturation_at the color stays fully saturated.
-    """
-    if pct is None:
-        return "#6b7280", "#f3f4f6"
-    t = min(1.0, abs(float(pct)) / float(full_saturation_at))
-    # neutral grey baseline
-    n = (107, 114, 128)  # #6b7280
-    if pct >= 0:
-        target = (4, 120, 87)   # deep emerald #047857
-        bg_target = (209, 250, 229)  # emerald-100 #d1fae5
-    else:
-        target = (185, 28, 28)  # deep red #b91c1c
-        bg_target = (254, 226, 226)  # red-100 #fee2e2
-    text = (
-        _lerp(n[0], target[0], t),
-        _lerp(n[1], target[1], t),
-        _lerp(n[2], target[2], t),
-    )
-    bg = (
-        _lerp(245, bg_target[0], t),
-        _lerp(245, bg_target[1], t),
-        _lerp(245, bg_target[2], t),
-    )
-    return f"rgb({text[0]},{text[1]},{text[2]})", f"rgb({bg[0]},{bg[1]},{bg[2]})"
-
-
-def _fmt_pct(pct):
-    """Compact formatting so big moves don't blow out the column."""
-    a = abs(pct)
-    sign = "+" if pct >= 0 else "−"
-    if a >= 1000:
-        # show as multiplier e.g. 240×
-        mult = (a / 100) + 1 if pct >= 0 else 1 - (a / 100)
-        return f"{sign}{a / 100:.0f}×" if a >= 10000 else f"{sign}{a:,.0f}%"
-    if a >= 100:
-        return f"{sign}{a:.0f}%"
-    return f"{sign}{a:.1f}%"
-
-
-def _fmt_dollar(dollar):
-    a = abs(dollar)
-    sign = "+" if dollar >= 0 else "−"
-    if a >= 1000:
-        return f"{sign}${a:,.0f}"
-    return f"{sign}${a:,.2f}"
-
-
-price_cols = st.columns([1.4] + [1] * len(period_data))
-with price_cols[0]:
-    st.markdown(
-        f"""<div style="padding:6px 2px;">
-            <div style="color:#6b7280;font-size:0.8rem;margin-bottom:4px;white-space:nowrap;">SOXL ({latest_date})</div>
-            <div style="font-size:1.6rem;font-weight:600;color:#111827;line-height:1;white-space:nowrap;
-                        font-variant-numeric:tabular-nums;">{f"${quote['price']:,.2f}" if quote else "Price unavailable"}</div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
-
-for i, (label, pct, dollar) in enumerate(period_data):
-    with price_cols[i + 1]:
-        if pct is None:
-            st.markdown(
-                f"""<div style="padding:6px 2px;">
-                    <div style="color:#6b7280;font-size:0.8rem;margin-bottom:4px;">{label}</div>
-                    <div style="font-size:1.2rem;color:#9ca3af;">N/A</div>
-                </div>""",
-                unsafe_allow_html=True,
-            )
-            continue
-        text_color, bg_color = _pct_color(pct)
-        arrow = "▲" if pct >= 0 else "▼"
-        st.markdown(
-            f"""<div style="padding:6px 2px;">
-                <div style="color:#6b7280;font-size:0.8rem;margin-bottom:4px;white-space:nowrap;">{label}</div>
-                <div style="font-size:1.25rem;font-weight:600;color:{text_color};line-height:1.1;
-                            white-space:nowrap;font-variant-numeric:tabular-nums;">
-                    {_fmt_pct(pct)}
-                </div>
-                <div style="display:inline-block;margin-top:5px;padding:1px 6px;border-radius:5px;
-                            background:{bg_color};color:{text_color};font-size:0.72rem;font-weight:500;
-                            white-space:nowrap;font-variant-numeric:tabular-nums;">
-                    {arrow} {_fmt_dollar(dollar)}
-                </div>
-            </div>""",
-            unsafe_allow_html=True,
-        )
+from period_return_strip import render_period_return_strip
+render_period_return_strip(data)
 
 tab_chart, tab_vol, tab_call_rr, tab_disloc, tab_strategy, tab_backtest, tab_area, tab_diag, tab_options = st.tabs(["📊 Chart & Probabilities", "🌊 Vol Surface", "Call Risk/Reward", "⚖️ SOXL-QQQ Dislocation", "🎯 Strategy Builder", "🔬 Backtest", "Area Research", "🩺 Diagnostic", "Options Projection"], on_change="rerun", key="main_tabs")
 

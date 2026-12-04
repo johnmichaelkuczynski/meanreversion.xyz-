@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from price_labels import public_price_text
+from daily_market_change import positive_number, quote_day_change
 
 
 RETURN_PERIODS = OrderedDict([
@@ -50,19 +51,26 @@ def compute_market_snapshot(price_data, quote=None):
         return None
 
     latest_close = float(closes.iloc[-1])
-    quote_price = (quote or {}).get("price")
+    quote_price = positive_number((quote or {}).get("price"))
     current_price = (
         float(quote_price)
         if quote_price is not None and np.isfinite(quote_price) and quote_price > 0
         else latest_close
     )
 
-    previous_close = (quote or {}).get("prev_close")
-    if previous_close is None or not np.isfinite(previous_close) or previous_close <= 0:
+    previous_close = positive_number((quote or {}).get("prev_close"))
+    if previous_close is None:
         previous_close = float(closes.iloc[-2]) if len(closes) > 1 else None
 
     returns = OrderedDict()
-    returns["Day"] = _return_percent(current_price, previous_close)
+    # Live daily changes must use the provider's raw previous close. Historical
+    # close-to-close is valid only for an explicitly dated historical snapshot.
+    live_day, _ = quote_day_change(quote)
+    if (quote or {}).get("stale"):
+        live_day = None
+    returns["Day"] = (
+        live_day if live_day is not None else np.nan
+    ) if quote is not None else _return_percent(current_price, previous_close)
     latest_date = closes.index[-1]
     for label, offset in RETURN_PERIODS.items():
         target = latest_date - offset
