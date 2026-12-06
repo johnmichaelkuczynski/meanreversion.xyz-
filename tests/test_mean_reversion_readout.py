@@ -31,11 +31,11 @@ def test_key_facts_and_dip_are_separate_one_line_each():
     assert dict(summary_lines(a, a["scores"], position))["Deep-dip flag"] == "YES"
 
 
-def test_mean_hugging_series_has_strong_pull_without_crossing_count_gate():
+def test_legacy_excursion_factor_is_not_displayed_as_statistical_pull():
     h = history(width=.001)
     a = analyze_winner(h)
     facts = dict(summary_lines(a, a["scores"], dated_position(h, a, date.fromisoformat(h["dates"][-1]))))
-    assert facts["Pull"].startswith("Strong")
+    assert facts["Pull"].startswith("Unavailable — statistical evidence not supplied")
     assert a["pull"] > .99
     assert not any("recovery" in label.lower() for label in facts)
 
@@ -59,7 +59,7 @@ render_stock_readout({"symbol": "<BAD>"}, "<script>untrusted</script>", None, No
     assert "&lt;script&gt;untrusted&lt;/script&gt;" in facts
     assert "<script>untrusted</script>" not in facts
     assert "Verdict: UNAVAILABLE" in facts
-    assert "Pull: Insufficient" in facts
+    assert "Pull: Unavailable" in facts
     assert "Annualized slope: Insufficient" in facts
 
 

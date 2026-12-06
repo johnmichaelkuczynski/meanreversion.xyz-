@@ -78,7 +78,7 @@ def test_soxl_and_three_lines_load_without_input():
     assert not app.title
     assert "TICKER: SOXL" in top_facts(app)
     assert "Company: SOXL security" in top_facts(app)
-    assert "Verdict: WINNER" in top_facts(app)
+    assert "Verdict: INSUFFICIENT DATA" in top_facts(app)
     assert len(app.get("component_instance")) == 1
     assert len(app.metric) == 8
     figure = chart(app)
@@ -257,7 +257,7 @@ def test_reference_outage_keeps_chart_and_pull_but_never_invents_normalized_scor
     app = AppTest.from_string(broken, default_timeout=15).run()
     assert not app.exception
     assert next(m for m in app.metric if m.label == "Steel hands score · 0–100").value == "Unavailable"
-    assert "Pull: Strong" in top_facts(app)
+    assert "Pull: WEAK" in top_facts(app)
     assert "Annualized slope: +" in top_facts(app)
     assert len(chart(app)["data"]) == 4
 
@@ -272,7 +272,7 @@ def test_top_readout_has_identity_individual_facts_scores_and_selected_date():
     assert "Company: Apple Inc." in top_facts(app)
     assert app.text_input(key="mr_workspace_top_primary_input").label == "Enter stock ticker"
     facts = top_facts(app)
-    assert "Pull: Strong" in facts
+    assert "Pull: WEAK" in facts
     assert "Steel hands: " in facts and "Paper hands: " in facts
     assert "Mean-reverting: YES" not in facts
     assert "Mean trend: UP" in facts
@@ -294,15 +294,15 @@ def test_nonwinner_verdict_is_the_first_page_fact_and_tracks_replacement():
         'values = np.full(3024, 100.) if symbol == "KO" else np.exp(4 + .002*np.arange(3024) + .1*np.sin(np.arange(3024)/10))',
     )
     app = AppTest.from_string(script, default_timeout=15).run()
-    assert "Verdict: WINNER" in top_facts(app)
+    assert "Verdict: INSUFFICIENT DATA" in top_facts(app)
     assert "TICKER: SOXL" in top_facts(app)
     app.text_input("mr_workspace_top_primary_input").input("KO")
     next(b for b in app.button if b.label == "Replace primary").click().run()
     assert not app.exception
-    assert "Verdict: NOT A GROWTH STOCK — not a winner" in top_facts(app)
+    assert "Verdict: LOSER" in top_facts(app)
     assert "TICKER: KO" in top_facts(app)
     assert "SOXL" not in top_facts(app)
-    assert "Pull: Strong" in top_facts(app)
+    assert "Pull: WEAK" in top_facts(app)
     assert "Mean trend: NOT UP" in top_facts(app)
 
 
@@ -345,8 +345,8 @@ def test_short_history_replaces_chart_with_fixed_lines_without_inventing_scores(
     facts = top_facts(app)
     assert "TICKER: VWAV" in facts
     assert "SOXL" not in facts
-    assert "NO MEAN YET — not a winner" in facts
-    assert "Pull: Unavailable" in facts
+    assert "INSUFFICIENT DATA" in facts
+    assert "Pull: WEAK" in facts
     assert "Annualized slope: +" in facts
     assert len(chart_args(app)["rows"]) == 3
 

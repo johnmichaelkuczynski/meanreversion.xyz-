@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import escape
 import math
 
+import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -17,6 +18,7 @@ from mean_reversion_winner import (
     analyze_winner,
     normalize_scores,
 )
+from mean_reversion_evidence import analyze_evidence
 from stock_chart_api import load_stock_history, load_stock_name, normalize_stock_symbol
 from stock_ticker_lookup import (
     render_ticker_lookup,
@@ -459,16 +461,34 @@ def _render_readouts(rows, selected_date):
     )
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_reversion_evidence(primary):
+    return analyze_evidence(primary)
+
+
 def _winner_reading(primary):
     """Share the weighted analysis and fixed-reference scores across readouts."""
     try:
         analysis = analyze_winner(primary)
     except Exception:
         return None, None, []
+    # Normalize BEFORE adding new evidence: hand-score arithmetic, legacy
+    # eligibility, fixed references and their numerical results stay unchanged.
     if not analysis["winner"]:
-        return analysis, normalize_scores(analysis), []
-    references, unavailable = _cached_reference_analyses()
-    return analysis, normalize_scores(analysis, references.values()), unavailable
+        scores, unavailable = normalize_scores(analysis), []
+    else:
+        references, unavailable = _cached_reference_analyses()
+        scores = normalize_scores(analysis, references.values())
+    try:
+        evidence = _cached_reversion_evidence(primary)
+    except (ValueError, np.linalg.LinAlgError):
+        evidence = {
+            "verdict": "INSUFFICIENT DATA", "pull_strength": "WEAK",
+            "error": "Mean reversion evidence could not be calculated from this history.",
+            "counts_note": f"{len(primary.get('prices', [])):,} adjusted daily closes supplied.",
+            "position_note": "line is descriptive only — no demonstrated pull",
+        }
+    return {**analysis, "mean_reversion_evidence": evidence}, scores, unavailable
 
 
 def _render_winner_analysis(primary, reading):
@@ -718,14 +738,28 @@ def render_mean_reversion_workspace():
                 "excursions. L is the largest weighted excursion area."
             )
             st.write(
-                "Pull = 1 / (1 + L / 8). Strong ≥0.8; Moderate ≥0.5; otherwise Weak. "
-                "Winners require five years of history, Pull ≥0.5 and annual growth ≥12%."
+                "Statistical Pull uses AR(1) half-life and the constant-only, AIC-lag ADF test "
+                "on unsmoothed daily log-price residuals. STRONG requires ADF p < 0.05 "
+                "and half-life ≤126 trading days; MODERATE requires p < 0.10 and "
+                "half-life ≤252; all other cases are WEAK."
             )
             st.write(
-                "Steel Hands = growth × Pull × (1 + W). Paper Hands = "
-                "growth × Pull / (1 + 3W)^4. Non-winners score zero. "
+                "Steel Hands = growth × legacy excursion factor × (1 + W). Paper Hands = "
+                "growth × legacy excursion factor / (1 + 3W)^4. "
+                "The legacy factor remains 1 / (1 + L / 8); the existing hand-score "
+                "eligibility and normalization are unchanged and separate from the new verdict. "
                 "Each score is divided by its highest reference score across "
                 "SOXL, TQQQ, SOXX, QQQ and SPY, scaled to 100 and capped at 100."
+            )
+            st.write(
+                "Validation freezes the existing fit and lower historical envelope at "
+                "each completed month-end after three years. A positive-slope BUY blocks "
+                "another signal for 252 trading sessions. Forward returns use only "
+                "fully observed horizons; mean-touch success uses the frozen line within "
+                "252 sessions. WINNER requires STRONG/MODERATE Pull, a positive slope "
+                "and at least ten evaluated 126-day signals with a hit rate of at least 60%. "
+                "Negative slopes are LOSER; positive slopes with too few outcomes are "
+                "INSUFFICIENT DATA, otherwise failed evidence is TRENDING, NOT MEAN-REVERTING."
             )
         with st.expander("Channel and probability method"):
             st.write(

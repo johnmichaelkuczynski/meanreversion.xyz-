@@ -21,9 +21,10 @@ Keep simulation evidence separate from the user's raw H-based score. A Gaussian 
 
 **How to apply:** Use exact usable sample counts for calibration; do not silently substitute a nearby window. Recalibrate whenever the estimator changes and disclose model assumptions and selection effects.
 
-Page 1 uses the user's newer excursion-area winner logic, not the rejected
-ADF, AR(1), half-life, or crossing-count scores. See winner-logic-contract.md.
-Hurst and K on the separate SOXL page remain independent and unchanged.
+Page 1's latest brief now explicitly requires residual AR(1), ADF, half-life
+and frozen monthly walk-forward evidence for Pull/verdicts, superseding the
+earlier excursion-only labels. Legacy hand scores remain unchanged. See
+winner-logic-contract.md. Hurst and K on the separate SOXL page are unchanged.
 
 Stock removal must be obvious at the Mean Reversion chart itself, including
 removing a chosen ticker, the last addition, and all Mean Reversion charts.
@@ -44,5 +45,5 @@ the SOXL chart's projection display.
 
 **How to apply:** Keep primary and comparison state separate, including removal.
 Preserve the fixed-target hit-probability interpretation. The user's supplied
-winner logic now governs the center mean and scores; retain the other channel
-and comparison controls independently.
+instructions preserve the center mean and legacy hand scores while replacing
+statistical Pull/verdicts; retain channel and comparison controls independently.

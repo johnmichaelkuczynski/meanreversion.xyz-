@@ -936,3 +936,17 @@ mtime_ms = 1795660309755
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/33b1062e-e7cd-47d8-9535-d71570787110/58b48518-f1f4-42a3-966b-09cfe988bf10"
 storage_version_token = "1795660448680990"
 content_type = "image/png"
+
+[[outputs]]
+id = "fVZetDjxDinrmdkIgH0-N"
+uri = "file://generated-artifacts/mean-reversion-evidence/acceptance-summary.csv"
+type = "table"
+title = "Mean Reversion — four-ticker validation"
+description = "Tiingo results through December 4, 2026: AR(1), ADF, counts and every forward horizon. Hit rates and returns are decimal fractions: 1 = 100%."
+logical_id = "da329a9b-6587-4ee7-8f16-bb2e730a4903"
+content_hash = "sha256:ecd02b16f2c2cacacfb1216dfc65174604c6ab5e3e8ffeeea1b371f2bde590b2"
+size = 3356
+mtime_ms = 1796590299159
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/da329a9b-6587-4ee7-8f16-bb2e730a4903/b83a1b04-e10f-4e9e-8315-d336db5a6cbc"
+storage_version_token = "1796590595854457"
+content_type = "text/csv"

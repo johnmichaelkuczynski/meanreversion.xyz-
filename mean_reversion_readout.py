@@ -114,15 +114,189 @@ def _percent(value):
     return f"{value:.1%}" if value is not None else "Insufficient year-end history"
 
 
-def summary_lines(analysis, scores, position):
+def _evidence_value(value, suffix=""):
+    if value is None:
+        return "Unavailable"
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return "Unavailable"
+    if not isfinite(number):
+        return "Infinite" if number > 0 else "Unavailable"
+    return f"{number:g}{suffix}"
+
+
+def _evidence_pull(evidence, evidence_present=True):
+    if not evidence_present:
+        return "Unavailable — statistical evidence not supplied; legacy hand scores unchanged"
+    if not isinstance(evidence, dict):
+        return "Unavailable — evidence calculation failed"
+    strength = evidence.get("pull_strength")
+    if strength not in ("STRONG", "MODERATE", "WEAK"):
+        return "Unavailable — evidence calculation failed"
+    half_life = evidence.get("half_life_days")
+    if half_life is None:
+        half_life_text = "Unavailable"
+    else:
+        try:
+            half_life_number = float(half_life)
+            half_life_text = (
+                "infinite (no reversion)" if half_life_number > 0 and not isfinite(half_life_number)
+                else f"{half_life_number:.1f} days" if isfinite(half_life_number)
+                else "Unavailable"
+            )
+        except (TypeError, ValueError, OverflowError):
+            half_life_text = "Unavailable"
+    pvalue = _evidence_value(evidence.get("adf_pvalue"))
+    crossings = _evidence_value(evidence.get("crossings_per_year"))
+    return (
+        f"{strength} — half-life {half_life_text}, ADF p = {pvalue}, "
+        f"crossings {crossings}/yr"
+    )
+
+
+def _render_mean_reversion_evidence(evidence):
+    """Render parent-computed statistical evidence without deriving new statistics."""
+    with st.expander("Mean reversion evidence"):
+        if not isinstance(evidence, dict):
+            st.write("Statistical evidence is unavailable.")
+            return
+
+        if evidence.get("error"):
+            st.warning(str(evidence["error"]))
+
+        verdict = evidence.get("verdict") or "UNAVAILABLE — evidence calculation failed"
+        st.write(f"Evidence verdict: {verdict}")
+        counts_note = evidence.get("counts_note")
+        if counts_note:
+            st.caption(str(counts_note))
+        if "INSUFFICIENT" in str(verdict).upper():
+            walk_forward = evidence.get("walk_forward") or {}
+            st.caption(
+                "Counts: "
+                f"{walk_forward.get('complete_signals', 'Unavailable')} complete signals; "
+                f"{walk_forward.get('evaluated_126', 'Unavailable')} evaluated at 126 days; "
+                f"{walk_forward.get('monthly_readings', 'Unavailable')} monthly readings."
+            )
+
+        st.write(f"AR(1) phi: {_evidence_value(evidence.get('phi'))}")
+        st.write(f"Half-life: {_evidence_pull_half_life(evidence)}")
+        st.write(
+            f"ADF statistic: {_evidence_value(evidence.get('adf_statistic'))}; "
+            f"ADF p-value: {_evidence_value(evidence.get('adf_pvalue'))}; "
+            f"ADF lags: {_evidence_value(evidence.get('adf_lags'))}"
+        )
+        st.write(
+            f"Crossings: {evidence.get('crossings', 'Unavailable')} total; "
+            f"{_evidence_value(evidence.get('crossings_per_year'))}/yr over "
+            f"{_evidence_value(evidence.get('years'))} years "
+            f"({evidence.get('observations', 'Unavailable')} observations)."
+        )
+        st.write(f"Pull rating: {_evidence_pull(evidence)}")
+
+        walk_forward = evidence.get("walk_forward") or {}
+        st.caption(
+            f"Walk-forward counts: {walk_forward.get('complete_signals', 'Unavailable')} "
+            f"complete signals; {walk_forward.get('evaluated_126', 'Unavailable')} "
+            f"evaluated at 126 days; {walk_forward.get('monthly_readings', 'Unavailable')} "
+            "monthly readings."
+        )
+        rows = walk_forward.get("rows") or []
+        table = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            table.append({
+                "Horizon": f"{row.get('horizon', '—')} days",
+                "Signals": row.get("signals", "—"),
+                "Hit rate": _evidence_percent(row.get("hit_rate")),
+                "Median return": _evidence_percent(row.get("median_return")),
+                "Reversion success": _evidence_percent(row.get("reversion_success")),
+            })
+        if table:
+            st.dataframe(table, hide_index=True, use_container_width=True)
+        else:
+            st.write("Walk-forward horizon results unavailable.")
+        st.write(
+            "Overall walk-forward reversion success: "
+            f"{_evidence_percent(walk_forward.get('reversion_success'))}."
+        )
+        st.caption(
+            "Reversion success is the same 252-trading-day measure in every row, "
+            f"based on {walk_forward.get('complete_signals', 0)} fully observed signals. "
+            "Incomplete 252-day paths are excluded even if an early touch was observed."
+        )
+        if not rows and walk_forward.get("signals"):
+            st.caption(
+                f"{len(walk_forward['signals'])} frozen signal readings are available; "
+                "per-horizon results were not supplied."
+            )
+        st.caption(
+            "Expanding prefixes; existing seven-year weighting unchanged. The lower envelope "
+            "is historical, not a sigma band. Signals are non-overlapping for 252 trading days; "
+            "each mean is frozen and extended forward. Incomplete horizons are excluded per row. "
+            "Statistical evidence is not a profit guarantee."
+        )
+        st.caption(
+            "ADF uses a constant, no trend, and AIC-selected lags on the fitted residuals. "
+            "Its standard p-value is not a calibrated probability of a profitable trade. "
+            "A downward slope remains LOSER once three years exist; otherwise fewer than "
+            "ten observed 126-day BUY outcomes takes precedence over a positive-trend label."
+        )
+
+
+def _evidence_percent(value):
+    if value is None:
+        return "Unavailable"
+    try:
+        return f"{float(value):.1%}" if isfinite(float(value)) else "Unavailable"
+    except (TypeError, ValueError, OverflowError):
+        return "Unavailable"
+
+
+def _evidence_pull_half_life(evidence):
+    value = evidence.get("half_life_days")
+    if value is None:
+        return "Unavailable"
+    try:
+        number = float(value)
+        if number > 0 and not isfinite(number):
+            return "Infinite (no reversion)"
+        return f"{number:.1f} trading days" if isfinite(number) and number > 0 else "Unavailable"
+    except (TypeError, ValueError, OverflowError):
+        return "Unavailable"
+
+
+def _headline_evidence_verdict(evidence):
+    if not isinstance(evidence, dict):
+        return "UNAVAILABLE — evidence calculation failed"
+    verdict = evidence.get("verdict") or "UNAVAILABLE — evidence calculation failed"
+    if verdict != "INSUFFICIENT DATA":
+        return verdict
+    validation = evidence.get("walk_forward") or {}
+    evaluated = validation.get("evaluated_126")
+    if evidence.get("history_sufficient") is False:
+        counts = (f"{evidence['years']:.2f}/3 years; "
+                  f"{evidence['observations']:,} closes")
+    elif evaluated is not None:
+        counts = f"{evaluated}/{evidence.get('required_signals', 10)} evaluated BUY signals"
+    else:
+        counts = evidence.get("counts_note")
+    return f"{verdict} — {counts}" if counts else verdict
+
+
+def summary_lines(analysis, scores, position, evidence=None, evidence_present=False):
+    if not evidence_present and "mean_reversion_evidence" in analysis:
+        evidence_present = True
+        evidence = analysis["mean_reversion_evidence"]
     if not analysis["has_mean"]:
         return [("Trend", "Insufficient history — five years required"),
-                ("Pull", "Unavailable — insufficient history"),
+                ("Pull", _evidence_pull(evidence, evidence_present)),
                 ("Deep-dip flag", "No — insufficient history")]
     day, gap, percentile = position
     direction = "ABOVE" if gap > 0 else "BELOW" if gap < 0 else "ON"
     return [
-        ("Pull", f"{analysis['pull_strength']} — {analysis['pull']:.4f}"),
+        ("Pull", _evidence_pull(evidence, evidence_present)),
         ("Weighted excursion size L", f"{analysis['longest_excursion']:.6f} log-years"),
         ("Weighted swing W", f"{analysis['swing']:.6f}"),
         ("Weighted annualized volatility", _percent(analysis["volatility"])),
@@ -141,6 +315,8 @@ def render_stock_readout(history, company_name, analysis, scores, channel=None):
     quote = _current_quote(str(history["symbol"])) if history.get("symbol") else None
     price, price_time = headline_price(history, quote)
     day_change, day_context = headline_day_change(history, quote)
+    evidence_present = isinstance(analysis, dict) and "mean_reversion_evidence" in analysis
+    evidence = analysis.get("mean_reversion_evidence") if isinstance(analysis, dict) else None
     position = None
     has_chart_mean = channel is not None and channel.get("has_mean")
     has_scoring_mean = analysis is not None and analysis.get("has_mean")
@@ -155,17 +331,33 @@ def render_stock_readout(history, company_name, analysis, scores, channel=None):
 
     if analysis is None:
         verdict = "UNAVAILABLE — analysis could not be calculated"
-        reversion = "Insufficient — analysis unavailable"
+        reversion = _evidence_pull(evidence, evidence_present)
         trend = slope = "Insufficient — analysis unavailable"
         dated = "Unavailable — no dated trend analysis"
     elif not analysis.get("has_mean"):
-        verdict = analysis["verdict"]
-        reversion = "Unavailable — five years of history required"
+        verdict = (
+            _headline_evidence_verdict(evidence)
+            if evidence_present and isinstance(evidence, dict)
+            else "UNAVAILABLE — evidence calculation failed"
+            if evidence_present else analysis["verdict"]
+        )
+        reversion = (
+            _evidence_pull(evidence, evidence_present) if evidence_present
+            else "Unavailable — five years of history required"
+        )
         trend = slope = "Insufficient five-year trend history"
         dated = "Insufficient five-year trend history"
     else:
-        verdict = analysis["verdict"]
-        reversion = f"{analysis['pull_strength']} — {analysis['pull']:.4f}"
+        verdict = (
+            _headline_evidence_verdict(evidence)
+            if evidence_present and isinstance(evidence, dict)
+            else "UNAVAILABLE — evidence calculation failed"
+            if evidence_present else analysis["verdict"]
+        )
+        reversion = (
+            _evidence_pull(evidence, evidence_present) if evidence_present
+            else "Unavailable — statistical evidence not supplied; legacy hand scores unchanged"
+        )
         trend = "UP" if analysis["slope_pct"] > 0 else "NOT UP"
         slope = f"{analysis['slope_pct']:+.2f}% per year"
         day, gap, _percentile = position
@@ -180,6 +372,10 @@ def render_stock_readout(history, company_name, analysis, scores, channel=None):
         day, gap, _percentile = position
         direction = "ABOVE" if gap > 0 else "BELOW" if gap < 0 else "ON"
         dated = f"{day}: {abs(gap):.1f}% {direction} the mean"
+
+    position_note = evidence.get("position_note") if isinstance(evidence, dict) else None
+    if position_note and dated and dated != "Insufficient five-year trend history":
+        dated = f"{dated} — {position_note}"
 
     st.markdown(
         f"""
@@ -246,6 +442,8 @@ def render_stock_readout(history, company_name, analysis, scores, channel=None):
         """,
         unsafe_allow_html=True,
     )
+    if evidence_present:
+        _render_mean_reversion_evidence(evidence)
     if has_chart_mean or has_scoring_mean:
         st.date_input(
             "Date for above/below-mean position",
@@ -261,6 +459,8 @@ def render_stock_readout(history, company_name, analysis, scores, channel=None):
 
 def render_score_details(analysis, scores, style_key, history=None):
     st.subheader("Mean-reversion components")
+    evidence_present = "mean_reversion_evidence" in analysis
+    evidence = analysis.get("mean_reversion_evidence")
     if not analysis["has_mean"]:
         st.write("Five years of adjusted daily closes are required for a scored mean.")
         return
@@ -271,7 +471,10 @@ def render_score_details(analysis, scores, style_key, history=None):
     with st.expander("Additional model facts"):
         if history is not None:
             position = dated_position(history, analysis, chosen)
-            for label, value in summary_lines(analysis, scores, position):
+            for label, value in summary_lines(
+                analysis, scores, position, evidence=evidence,
+                evidence_present=evidence_present,
+            ):
                 st.caption(f"{label}: {value}")
     style = st.radio("Score emphasis", ("Steel hands", "Paper hands"),
                      horizontal=True, key=style_key)
@@ -279,8 +482,15 @@ def render_score_details(analysis, scores, style_key, history=None):
     cols = st.columns(2)
     for column, key in zip(cols, keys):
         column.metric(f"{key.title()} hands score · 0–100", _score(scores[key]))
-    st.write(f"Shared growth verdict: {analysis['verdict']}.")
-    st.write(f"Pull to the mean: {analysis['pull_strength']} ({analysis['pull']:.4f}).")
+    if evidence_present:
+        evidence_verdict = (
+            evidence.get("verdict") if isinstance(evidence, dict)
+            else None
+        )
+        st.write(f"Evidence verdict: {evidence_verdict or 'UNAVAILABLE — evidence calculation failed'}.")
+    else:
+        st.write(f"Legacy shared growth qualifier for hand scores: {analysis['verdict']}.")
+    st.write(f"Statistical Pull: {_evidence_pull(evidence, evidence_present)}.")
     st.write(f"Mean line rising {analysis['slope_pct']:.2f}% per year."
              if analysis["slope_pct"] >= 0 else
              f"Mean line falling {abs(analysis['slope_pct']):.2f}% per year.")
@@ -299,8 +509,16 @@ def render_score_details(analysis, scores, style_key, history=None):
                  "volatility use weighted population standard deviations. "
                  "After 20-session smoothing, excursion areas sum absolute log gaps "
                  "times each day's recency weight, divided by 252. "
-                 "Pull = 1 / (1 + L / 8). Growth winners require at least 12% per year.")
-        st.write("Steel = growth × Pull × (1 + W). "
-                 "Paper = growth × Pull / (1 + 3W)^4. "
+                 "The legacy excursion factor is 1 / (1 + L / 8). "
+                 f"The unchanged hand-score growth qualifier is {CONFIG['minimum_growth']:.0%} per year.")
+        st.write("Steel = growth × legacy excursion factor × (1 + W). "
+                 "Paper = growth × legacy excursion factor / (1 + 3W)^4. "
+                 "Steel and Paper retain this legacy excursion factor and normalization; "
+                 "they are separate from the statistical Pull and evidence verdict, and are not gated by that verdict. "
                  "Each is normalized to its maximum across SOXL, TQQQ, SOXX, QQQ and SPY, capped at 100.")
+        st.write("Statistical evidence uses expanding prefixes; the existing seven-year weighting is unchanged. "
+                 "The channel lower envelope is the actual historical lower envelope, not a sigma band. "
+                 "Walk-forward signals are non-overlapping for 252 trading days, and each signal's mean is frozen "
+                 "and extended forward. Incomplete horizons are excluded from their respective table rows. "
+                 "Statistical evidence is not a profit guarantee.")
         st.dataframe(analysis["excursions"], hide_index=True, use_container_width=True)

@@ -1,43 +1,52 @@
 ---
-name: Mean Reversion scoring contract
-description: User's seven-year recency weighting, excursion Pull, growth threshold, and illustrated rankings.
+name: Mean Reversion evidence and hand-score contract
+description: Statistical Pull/verdicts supersede excursion-based labels; preserve chart geometry and legacy hands.
 ---
 
-Page-one scoring must use full adjusted-close history with a seven-year recency
-half-life, including the straight displayed mean. The user explicitly restored
-excursion-area Pull and required a 12% annual growth threshold.
+The latest statistical brief replaces page-one Pull and Verdict with residual
+AR(1), ADF, and frozen monthly walk-forward evidence. It supersedes the earlier
+instruction to reject these diagnostics and use excursion-area Pull for labels.
+Keep the existing weighted straight log-price fit and all three drawn channels
+unchanged, and keep Steel Hands/Paper Hands numbers unchanged.
 
-**Why:** The user identified unweighted MSFT/AAPL/COST/INTC slopes as evidence of
-the wrong implementation and explicitly required weighted fitting, swing,
-excursion sizes, volatility, and Pull instead of the rolling reversion score.
+**Why:** The user explicitly said fitted-line agreement is not evidence of
+reversion and requested real residual diagnostics and out-of-sample validation.
+They separately said to keep both hand scores as they are.
 
-**How to apply:** Do not restore rolling five-year recovery scoring, cycle-count
-gates, or unweighted OLS. Weight by `0.5 ** (age_in_years / 7)` and pass square
-roots of those weights to polynomial fitting. Preserve fixed straight chart
-lines and long future extension. The chart, displayed slope, and position must
-refer to the same weighted fitted mean.
+**How to apply:** Do not feed new statistical Pull or the new Verdict into
+legacy hand-score arithmetic, eligibility, or fixed-reference normalization.
+The old excursion factor may remain internal to those scores, but must not be
+displayed as statistical Pull. Missing references must not silently rescale scores.
+Keep the seven-year recency-weighted fit for the unchanged straight mean;
+AR(1) on its daily residuals is ordinary, unweighted OLS with an intercept.
 
-Show Pull strength (Strong / Moderate / Weak), Steel Hands and Paper Hands,
-not the superseded “Mean-reverting: YES — score X/100” line.
+Pull is STRONG only with ADF p < 0.05 and half-life ≤126 trading days; MODERATE
+requires p < 0.10 and half-life ≤252; otherwise WEAK. ADF has a constant, no
+trend, and AIC-selected lags. Half-life is valid only for 0 < phi < 1.
 
-**Why:** The user specifically required `PULL = 1 / (1 + L / 8)` and both
-hand scores, with INTC labeled “NOT A GROWTH STOCK — not a winner.”
+**Why:** These are the user's explicit thresholds, not values to tune against
+the acceptance tickers or illustrated rankings.
 
-**How to apply:** Do not tune a ticker or change constants to force a ranking.
-When validating, distinguish supplied expected values from computed results;
-unavailable reference values and tolerances cannot be certified as matching.
+**How to apply:** For each completed historical month after three years, fit
+only its prefix and freeze the actual historical lower-envelope rule, not a
+substituted sigma band. Require a positive slope for BUY and block overlapping
+signals for 252 sessions. Evaluate 21/63/126/252-session returns and touches of
+the frozen, extended mean, excluding incomplete outcome windows.
 
-Apply identical formulas to all securities and share one growth verdict across
-Steel Hands and Paper Hands. The deep-dip flag is independent of that verdict.
-Do not tune tickers, truncate history, or silently substitute a partial reference set.
+WINNER additionally needs at least ten observed 126-session BUY outcomes and
+a hit rate ≥60%. Under three years is INSUFFICIENT DATA. Thereafter a
+nonpositive slope is LOSER regardless of Pull; positive slopes with fewer than
+ten outcomes are INSUFFICIENT DATA before considering TRENDING, NOT
+MEAN-REVERTING.
 
-**Why:** The excursion specification uses fixed-reference normalization. A missing
-reference must not silently rescale every score.
+**Why:** The checklist's desired PLTR label can conflict with the explicit
+ten-signal minimum. The user instructed reporting differing computed results,
+not changing thresholds to force expected answers.
 
-**How to apply:** Keep thresholds and weights together. State smoothing endpoints,
-weighted variance, excursion weighting, and normalization conventions explicitly
-when the available specification does not resolve them. Do not present inferred
-conventions as verified reference values.
+**How to apply:** Show counts and this precedence, and disclose sparse or empty
+cohorts rather than manufacturing hit rates. Keep the evidence expandable,
+retain existing controls and features, and do not change Tiingo, payments,
+authentication, or the independent SOXL/TQQQ tabs.
 
 Keep both illustrated rankings below the Mean Reversion graph with all thirteen
 original drawings and perspective-specific significance. Their prescribed
