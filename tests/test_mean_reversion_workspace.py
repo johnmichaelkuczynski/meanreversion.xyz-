@@ -72,6 +72,60 @@ def test_mean_reversion_and_soxl_have_separate_pages():
     assert 'with_name("main.py")' in Path("streamlit_backend.py").read_text()
 
 
+def test_start_date_refits_soxx_chart_readout_and_future_panel_and_restores_all_history():
+    from datetime import date
+    from mean_reversion_history import START_DATE
+    from mean_reversion_channels import fit_channel
+    script = SCRIPT.replace("3024", "4200")
+    app = AppTest.from_string(script, default_timeout=20).run()
+    app.text_input("mr_workspace_top_primary_input").set_value("SOXX").run()
+    assert not app.exception
+    original = chart(app)
+    full = app.session_state["mr_workspace_primary"]
+    assert full["dates"][0] < "2015-01-01"
+    app.date_input(START_DATE).set_value(date(2015, 1, 1)).run()
+    assert not app.exception
+    selected = chart_args(app)
+    from mean_reversion_history import history_from_start
+    expected_history = history_from_start(full, date(2015, 1, 1))
+    plotted = next(t for t in selected["figure"]["data"] if t["name"] == "SOXX · actual")
+    assert plotted["x"] == expected_history["dates"]
+    assert plotted["y"] == expected_history["prices"]
+    assert any("Analyzing SOXX from 2015-01-01" in c.value for c in app.caption)
+    assert any(f"({len(expected_history['dates'])} observations)" in m.value for m in app.markdown)
+    expected_model = fit_channel(expected_history, app.date_input("mr_workspace_projection_date").value)
+    mean_trace = next(t for t in selected["figure"]["data"] if t["name"] == "Mean trend")
+    assert mean_trace["y"] == pytest.approx(expected_model["lines"]["median"])
+    assert f"Annualized slope: {expected_model['slope_pct']:+.2f}% per year" in top_facts(app)
+    future_actual = next(t for t in selected["future_figure"]["data"] if t["name"] == "SOXX · actual")
+    assert future_actual["x"] == expected_history["dates"]
+    assert app.session_state["mr_workspace_primary"] == full
+    app.button("mr_extend_twenty_years").click().run()
+    assert chart(app)["data"][0]["x"] == expected_history["dates"]
+    app.button("mr_workspace_use_full_history").click().run()
+    assert not app.exception
+    assert app.date_input(START_DATE).value == date.fromisoformat(full["dates"][0])
+    assert chart(app)["data"][0] == original["data"][0]
+
+
+def test_start_date_is_safe_for_short_windows_and_switching_stocks():
+    from datetime import date
+    from mean_reversion_history import START_DATE
+    app = AppTest.from_string(SCRIPT, default_timeout=20).run()
+    full = app.session_state["mr_workspace_primary"]
+    recent_start = date.fromisoformat(full["dates"][-100])
+    app.date_input(START_DATE).set_value(recent_start).run()
+    assert not app.exception
+    assert len(chart(app)["data"][0]["x"]) == 100
+    assert "Insufficient" in top_facts(app) or "Unavailable" in top_facts(app)
+    app.text_input("mr_workspace_top_primary_input").set_value("VWAV").run()
+    assert not app.exception
+    short = app.session_state["mr_workspace_primary"]
+    assert app.date_input(START_DATE).value == date.fromisoformat(short["dates"][0])
+    assert len(chart(app)["data"][0]["x"]) == 342
+    assert "TICKER: VWAV" in top_facts(app)
+
+
 def test_soxl_and_three_lines_load_without_input():
     app = AppTest.from_string(SCRIPT, default_timeout=15).run()
     assert not app.exception

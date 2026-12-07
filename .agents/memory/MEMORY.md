@@ -21,7 +21,7 @@
 - [Market health evidence](market-health-evidence.md) — optional telemetry must not gate saved results or imply an open chart adopted newer background data.
 - [Hypothetical entry slider](hypothetical-entry-slider.md) — chosen price is a hypothetical entry, not a target-hit question; preserve the existing daily indicator.
 - [Mean reversion statistics](mean-reversion-statistics.md) — R/S on log increments; anti-persistence is not proof of profitable price-level reversion.
-- [Mean Reversion evidence contract](winner-logic-contract.md) — residual AR(1)/ADF and frozen walk-forward govern Pull/verdict; preserve channel geometry and legacy hand scores.
+- [Mean Reversion scope contract](winner-logic-contract.md) — the user rejected the Claude-supplied statistical rewrite; do not reapply it during scoped changes.
 - [Landing chart priority](landing-chart-priority.md) — large black stock facts and ticker input first; duplicate input below the chart; all SOXL/SRH content on page 2.
 - [Price scenario validation](price-scenario-validation.md) — observed entry closes cannot validate same-date counterfactual prices; retrospective holdouts are not prospective trials.
 - [K research integrity](k-research-integrity.md) — reused SOXL holdouts are not fresh; TQQQ clones need their own data and reports; retain failed and empty ranks.
@@ -33,3 +33,4 @@
 - [Tiingo price feed](tiingo-price-feed.md) — active SOXL quotes use Tiingo; valid timestamped reference prices may have null entitlement-only trade fields.
 - [Preview port forwarding](preview-port-forwarding.md) — verify the user's exact selected address and rendered page; explicit :5000 validity depends on the external mapping.
 - [Mean Reversion future controls](mean-reversion-projection-defaults.md) — three-year default, continuous 0–20-year horizon, optional floating panel, and one-click restoration.
+- [Historical analysis start date](mean-reversion-history-window.md) — users choose the beginning of the selected stock's actual analysis history, not merely the chart's visible range.

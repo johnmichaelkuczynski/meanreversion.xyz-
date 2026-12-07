@@ -12,6 +12,7 @@ import streamlit as st
 from mean_reversion_channels import CHANNELS, channel_readout, hit_probability, fit_channel
 from mean_reversion_chart import render_channel_chart
 from mean_reversion_examples import render_illustrated_rankings
+from mean_reversion_history import render_history_start
 from mean_reversion_readout import POSITION_DATE, render_stock_readout, render_score_details
 from mean_reversion_winner import (
     CONFIG,
@@ -136,6 +137,11 @@ def _restore_projection_view():
         last = date.fromisoformat(primary["dates"][-1])
         st.session_state[_DATE_INPUT] = _default_projection_date(last)
         st.session_state[_VIEW_REVISION] = st.session_state.get(_VIEW_REVISION, 0) + 1
+
+
+def _analysis_start_changed():
+    """Refit the displayed window without retaining a zoom from the old one."""
+    st.session_state[_VIEW_REVISION] = st.session_state.get(_VIEW_REVISION, 0) + 1
 
 
 def _apply_chart_control(action):
@@ -586,6 +592,8 @@ def render_mean_reversion_workspace():
             f"{escape(st.session_state[_ERROR])}</div>",
             unsafe_allow_html=True,
         )
+    if primary:
+        primary = render_history_start(primary, _analysis_start_changed)
     reading = _winner_reading(primary) if primary else (None, None, [])
     if not primary:
         if st.session_state.get(_ERROR):
