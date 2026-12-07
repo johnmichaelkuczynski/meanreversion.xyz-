@@ -78,7 +78,7 @@ def test_soxl_and_three_lines_load_without_input():
     assert not app.title
     assert "TICKER: SOXL" in top_facts(app)
     assert "Company: SOXL security" in top_facts(app)
-    assert "Verdict: INSUFFICIENT DATA" in top_facts(app)
+    assert "Verdict: TRENDING, NOT MEAN-REVERTING" in top_facts(app)
     assert len(app.get("component_instance")) == 1
     assert len(app.metric) == 8
     figure = chart(app)
@@ -294,7 +294,7 @@ def test_nonwinner_verdict_is_the_first_page_fact_and_tracks_replacement():
         'values = np.full(3024, 100.) if symbol == "KO" else np.exp(4 + .002*np.arange(3024) + .1*np.sin(np.arange(3024)/10))',
     )
     app = AppTest.from_string(script, default_timeout=15).run()
-    assert "Verdict: INSUFFICIENT DATA" in top_facts(app)
+    assert "Verdict: TRENDING, NOT MEAN-REVERTING" in top_facts(app)
     assert "TICKER: SOXL" in top_facts(app)
     app.text_input("mr_workspace_top_primary_input").input("KO")
     next(b for b in app.button if b.label == "Replace primary").click().run()
@@ -345,7 +345,7 @@ def test_short_history_replaces_chart_with_fixed_lines_without_inventing_scores(
     facts = top_facts(app)
     assert "TICKER: VWAV" in facts
     assert "SOXL" not in facts
-    assert "INSUFFICIENT DATA" in facts
+    assert "TRENDING, NOT MEAN-REVERTING" in facts
     assert "Pull: WEAK" in facts
     assert "Annualized slope: +" in facts
     assert len(chart_args(app)["rows"]) == 3

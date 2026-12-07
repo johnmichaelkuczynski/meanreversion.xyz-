@@ -52,7 +52,7 @@ def test_ar1_is_ols_with_constant_and_adf_is_constant_only_aic():
     assert result["pull_strength"] == "STRONG"
 
 
-@pytest.mark.parametrize("phi, expected", [(1.001, math.inf), (-.5, None)])
+@pytest.mark.parametrize("phi, expected", [(1.001, math.inf), (-.5, math.inf)])
 def test_non_reverting_or_nonpositive_phi_has_no_valid_half_life(phi, expected):
     rng = np.random.default_rng(7)
     values = [1.]
@@ -84,7 +84,7 @@ def test_exact_pull_thresholds_are_not_tuned(pvalue, half_life, expected):
     assert evidence.classify_pull(pvalue, half_life) == expected
 
 
-def test_frozen_reading_matches_the_actual_lower_envelope_not_a_sigma_band(long_history):
+def test_frozen_reading_uses_bottom_quintile_without_changing_the_chart_envelope(long_history):
     prefix = {key: value[:2001] if isinstance(value, list) else value
               for key, value in long_history.items()}
     before = copy.deepcopy(prefix)
@@ -93,8 +93,12 @@ def test_frozen_reading_matches_the_actual_lower_envelope_not_a_sigma_band(long_
     assert frozen["frozen_mean_log"] == pytest.approx(math.log(model["lines"]["median"][-1]))
     assert frozen["frozen_lower_log"] == pytest.approx(math.log(model["lines"]["lower"][-1]))
     assert frozen["slope"] == model["slope"]
+    assert frozen["buy_residual_threshold"] == pytest.approx(
+        np.quantile(weighted_fit(prefix)["residual"], .20)
+    )
+    assert frozen["buy_residual_threshold"] > frozen["lower_residual"]
     assert frozen["buy"] == (
-        frozen["slope"] > 0 and frozen["residual"] <= frozen["lower_residual"] + 1e-12
+        frozen["slope"] > 0 and frozen["residual"] <= frozen["buy_residual_threshold"]
     )
     assert prefix == before
 
@@ -111,11 +115,27 @@ def test_future_prices_cannot_change_any_previously_frozen_monthly_reading(long_
     assert before_rows == after_rows
 
 
+@pytest.mark.parametrize("rank,slope,buy", [
+    (399, .2, True), (400, .2, True), (401, .2, False), (399, -.2, False),
+])
+def test_buy_uses_inclusive_twentieth_percentile_not_the_minimum(monkeypatch, long_history, rank, slope, buy):
+    prefix = {key: value[:2001] if isinstance(value, list) else value
+              for key, value in long_history.items()}
+    fit = weighted_fit(prefix)
+    residuals = np.linspace(-2, 2, 2001)
+    residuals[rank], residuals[-1] = residuals[-1], residuals[rank]
+    monkeypatch.setattr(evidence, "weighted_fit", lambda _: {**fit, "slope": slope, "residual": residuals})
+    result = evidence.freeze_reading(prefix)
+    assert result["buy"] is buy
+    assert result["residual"] > result["lower_residual"]
+
+
 def test_signals_do_not_overlap_and_returns_are_exact_trading_session_offsets(long_history):
     result = evidence.walk_forward(long_history)
     signals = result["signals"]
     assert len(signals) >= 10
-    assert all(right["index"] >= left["index"]+252 for left, right in zip(signals, signals[1:]))
+    assert all(right["index"] >= left["index"]+126 for left, right in zip(signals, signals[1:]))
+    assert any(right["index"] < left["index"]+252 for left, right in zip(signals, signals[1:]))
     for signal in signals:
         for horizon in evidence.HORIZONS:
             target = signal["index"] + horizon
@@ -145,20 +165,26 @@ def test_censored_early_reversion_does_not_selectively_count_as_a_win(long_histo
     assert last["reversion_success"] is None
     assert last["returns"]["21"] is None
     assert result["rows"][0]["signals"] == len(result["signals"])-1
-    assert result["complete_signals"] == len(result["signals"])-1
+    assert result["complete_signals"] == sum(s["complete_252"] for s in result["signals"])
+    assert result["reversion_success"] == pytest.approx(np.mean([
+        s["reversion_success"] for s in result["signals"] if s["complete_252"]
+    ]))
 
 
-@pytest.mark.parametrize("slope,sufficient,pull,n,hit,expected", [
-    (.1, False, "STRONG", 10, 1., "INSUFFICIENT DATA"),
-    (-.1, True, "STRONG", 0, None, "LOSER"),
-    (0., True, "WEAK", 10, 1., "LOSER"),
-    (.1, True, "STRONG", 9, 1., "INSUFFICIENT DATA"),
-    (.1, True, "WEAK", 10, 1., "TRENDING, NOT MEAN-REVERTING"),
-    (.1, True, "MODERATE", 10, .599, "TRENDING, NOT MEAN-REVERTING"),
-    (.1, True, "MODERATE", 10, .6, "WINNER"),
+@pytest.mark.parametrize("slope,pull,n,hit,expected", [
+    (-.1, "STRONG", 0, None, "LOSER"),
+    (-.1, "WEAK", 10, 1., "LOSER"),
+    (0., "WEAK", 10, 1., "LOSER"),
+    (.1, "STRONG", 5, 1., "PROMISING — LIMITED TRACK RECORD"),
+    (.1, "MODERATE", 0, None, "PROMISING — LIMITED TRACK RECORD"),
+    (.1, "WEAK", 0, None, "TRENDING, NOT MEAN-REVERTING"),
+    (.1, "WEAK", 10, 1., "TRENDING, NOT MEAN-REVERTING"),
+    (.1, "MODERATE", 6, .599, "MEAN-REVERTING, NO PROVEN EDGE"),
+    (.1, "STRONG", 6, None, "MEAN-REVERTING, NO PROVEN EDGE"),
+    (.1, "MODERATE", 6, .6, "WINNER"),
 ])
-def test_verdict_thresholds_and_sample_precedence(slope, sufficient, pull, n, hit, expected):
-    assert evidence.evidence_verdict(slope, sufficient, pull, n, hit) == expected
+def test_verdict_thresholds_and_exact_order(slope, pull, n, hit, expected):
+    assert evidence.evidence_verdict(slope, pull, n, hit) == expected
 
 
 def test_three_calendar_years_not_the_legacy_five_year_gate():
@@ -166,9 +192,9 @@ def test_three_calendar_years_not_the_legacy_five_year_gate():
     result = evidence.analyze_evidence(history)
     assert result["history_sufficient"]
     assert not (weighted_fit(history)["t"][-1] >= 5)
-    assert result["verdict"] == "INSUFFICIENT DATA"
-    assert "0 completed 126-day" in result["counts_note"]
-    assert result["position_note"] == evidence.NO_PULL_NOTE
+    assert result["verdict"] == "PROMISING — LIMITED TRACK RECORD"
+    assert "(minimum 6)" in result["counts_note"]
+    assert result["position_note"] == ""
 
 
 def test_monthly_training_starts_after_three_years_and_skips_partial_final_month(long_history):

@@ -27,7 +27,7 @@ def main():
     output = Path("generated-artifacts/mean-reversion-evidence")
     output.mkdir(parents=True, exist_ok=True)
     results = []
-    for symbol in ("UVXY", "UP", "PLTR", "SOXL"):
+    for symbol in ("TSLA", "PLTR", "SOXL", "UVXY", "UP"):
         try:
             history = load_stock_history(symbol, start_date="1900-01-01", tiingo_only=True)
             evidence = analyze_evidence(history)

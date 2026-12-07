@@ -752,14 +752,14 @@ def render_mean_reversion_workspace():
                 "SOXL, TQQQ, SOXX, QQQ and SPY, scaled to 100 and capped at 100."
             )
             st.write(
-                "Validation freezes the existing fit and lower historical envelope at "
-                "each completed month-end after three years. A positive-slope BUY blocks "
-                "another signal for 252 trading sessions. Forward returns use only "
+                "Validation freezes the existing fit at each completed month-end after three years. "
+                "BUY requires a positive slope and a residual in the bottom 20% of prefix residuals, "
+                "and blocks another signal for 126 trading sessions. Forward returns use only "
                 "fully observed horizons; mean-touch success uses the frozen line within "
-                "252 sessions. WINNER requires STRONG/MODERATE Pull, a positive slope "
-                "and at least ten evaluated 126-day signals with a hit rate of at least 60%. "
-                "Negative slopes are LOSER; positive slopes with too few outcomes are "
-                "INSUFFICIENT DATA, otherwise failed evidence is TRENDING, NOT MEAN-REVERTING."
+                "252 sessions; these longer windows may overlap. Verdict checks stop at the first match: "
+                "nonpositive slope → LOSER; WEAK Pull → TRENDING, NOT MEAN-REVERTING; "
+                "fewer than six selected signals → PROMISING — LIMITED TRACK RECORD; "
+                "126-day hit rate ≥60% → WINNER; otherwise MEAN-REVERTING, NO PROVEN EDGE."
             )
         with st.expander("Channel and probability method"):
             st.write(

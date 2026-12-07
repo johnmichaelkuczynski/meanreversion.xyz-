@@ -1,8 +1,8 @@
 """Residual diagnostics and strictly prefix-fitted page-one evidence.
 
 The chart geometry and legacy hand-score calculations are deliberately untouched.
-In particular, its lower channel is the historical MINIMUM log intercept, not a
-standard-deviation band. Every monthly reading freezes that same envelope rule.
+The chart's historical minimum envelope remains unchanged. Monthly BUY evidence
+instead uses the unweighted bottom quintile of each prefix's fitted residuals.
 """
 import math
 import warnings
@@ -16,7 +16,8 @@ from mean_reversion_weights import CONFIG, weighted_fit
 from mean_reversion_winner import _history_arrays
 
 HORIZONS = (21, 63, 126, 252)
-MIN_SIGNALS = 10
+MIN_SIGNALS = 6
+SIGNAL_SPACING = 126
 NO_PULL_NOTE = "line is descriptive only — no demonstrated pull"
 
 
@@ -56,7 +57,7 @@ def residual_diagnostics(residual, years):
         result.update(ar_intercept=a, phi=phi)
         if 0 < phi < 1:
             result["half_life_days"] = -math.log(2) / math.log(phi)
-        elif phi >= 1:
+        else:
             result["half_life_days"] = math.inf
     try:
         with warnings.catch_warnings(record=True) as caught:
@@ -81,15 +82,16 @@ def freeze_reading(history):
     # Exactly the same full-prefix envelope used by fit_channel.
     residual = fit["residual"]
     lower_residual = float(np.min(residual))
+    buy_threshold = float(np.quantile(residual, .20))
     current_residual = float(residual[-1])
-    # Numerical equality at the envelope must survive independent dot products.
-    buy = bool(fit["slope"] > 0 and current_residual <= lower_residual + 1e-12)
+    buy = bool(fit["slope"] > 0 and current_residual <= buy_threshold)
     return {
         "date": fit["dates"][-1].date().isoformat(),
         "origin": fit["dates"][0].date().isoformat(),
         "observations": len(fit["prices"]),
         "slope": fit["slope"], "intercept": fit["intercept"],
         "residual": current_residual, "lower_residual": lower_residual,
+        "buy_residual_threshold": buy_threshold,
         "frozen_mean_log": float(fit["intercept"] + fit["slope"] * fit["t"][-1]),
         "frozen_lower_log": float(fit["intercept"] + fit["slope"] * fit["t"][-1] + lower_residual),
         "buy": buy,
@@ -97,7 +99,7 @@ def freeze_reading(history):
 
 
 def walk_forward(history):
-    """Expanding monthly fits, a fixed 252-session embargo, and no censor bias."""
+    """Expanding monthly fits, a fixed 126-session embargo, and no censor bias."""
     dates, prices = _history_arrays(history)
     t = np.asarray((dates-dates[0]).days, dtype=float) / CONFIG["calendar_days"]
     log_prices = np.log(prices)
@@ -138,7 +140,7 @@ def walk_forward(history):
             "reversion_success": bool(len(touches)) if complete else None,
             "first_touch_sessions": int(touches[0]+1) if len(touches) else None,
         })
-        next_eligible = int(index)+252
+        next_eligible = int(index)+SIGNAL_SPACING
     mature = [signal for signal in signals if signal["complete_252"]]
     reverted = (float(np.mean([signal["reversion_success"] for signal in mature]))
                 if mature else None)
@@ -160,21 +162,17 @@ def walk_forward(history):
     }
 
 
-def evidence_verdict(slope, history_sufficient, pull_strength, signals_126, hit_126):
-    """Downward slope is always LOSER once three calendar years exist.
-
-    Positive slopes without ten *observed* 126-session outcomes cannot establish
-    the required hit rate, even when the residual diagnostics appear favorable.
-    """
-    if not history_sufficient:
-        return "INSUFFICIENT DATA"
+def evidence_verdict(slope, pull_strength, signal_count, hit_126):
+    """Apply the user's ordered rules; count selected signals, not mature rows."""
     if slope <= 0:
         return "LOSER"
-    if signals_126 < MIN_SIGNALS:
-        return "INSUFFICIENT DATA"
-    if pull_strength in ("STRONG", "MODERATE") and hit_126 is not None and hit_126 >= .60:
+    if pull_strength == "WEAK":
+        return "TRENDING, NOT MEAN-REVERTING"
+    if signal_count < MIN_SIGNALS:
+        return "PROMISING — LIMITED TRACK RECORD"
+    if hit_126 is not None and hit_126 >= .60:
         return "WINNER"
-    return "TRENDING, NOT MEAN-REVERTING"
+    return "MEAN-REVERTING, NO PROVEN EDGE"
 
 
 def analyze_evidence(history):
@@ -184,8 +182,8 @@ def analyze_evidence(history):
     validation = walk_forward(history)
     sufficient = bool(fit["dates"][-1] >= fit["dates"][0] + pd.DateOffset(years=3))
     verdict = evidence_verdict(
-        fit["slope"], sufficient, result["pull_strength"],
-        validation["evaluated_126"], validation["rows"][2]["hit_rate"],
+        fit["slope"], result["pull_strength"],
+        validation["selected_signals"], validation["rows"][2]["hit_rate"],
     )
     result.update({
         "years": years, "observations": len(fit["prices"]),
@@ -194,12 +192,13 @@ def analyze_evidence(history):
         "first_date": fit["dates"][0].date().isoformat(),
         "last_date": fit["dates"][-1].date().isoformat(),
         "slope": fit["slope"], "verdict": verdict, "walk_forward": validation,
-        "position_note": NO_PULL_NOTE if fit["slope"] > 0 and verdict != "WINNER" else "",
+        "position_note": NO_PULL_NOTE if verdict == "TRENDING, NOT MEAN-REVERTING" else "",
         "counts_note": (
             f"{years:.2f} years / {len(fit['prices']):,} closes; "
-            f"{validation['selected_signals']} non-overlapping BUY signals, "
-            f"{validation['evaluated_126']} completed 126-day outcomes "
-            f"(minimum {MIN_SIGNALS}); {validation['complete_signals']} completed 252-day outcomes."
+            f"{validation['selected_signals']} BUY signals spaced at least {SIGNAL_SPACING} sessions "
+            f"(minimum {MIN_SIGNALS}); "
+            f"{validation['evaluated_126']} completed 126-day outcomes"
+            f"; {validation['complete_signals']} completed 252-day outcomes."
         ),
     })
     return result

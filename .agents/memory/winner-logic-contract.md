@@ -22,26 +22,32 @@ AR(1) on its daily residuals is ordinary, unweighted OLS with an intercept.
 
 Pull is STRONG only with ADF p < 0.05 and half-life ≤126 trading days; MODERATE
 requires p < 0.10 and half-life ≤252; otherwise WEAK. ADF has a constant, no
-trend, and AIC-selected lags. Half-life is valid only for 0 < phi < 1.
+trend, and AIC-selected lags. Half-life is finite only for 0 < phi < 1;
+all other estimated phi values have infinite half-life.
 
 **Why:** These are the user's explicit thresholds, not values to tune against
 the acceptance tickers or illustrated rankings.
 
 **How to apply:** For each completed historical month after three years, fit
-only its prefix and freeze the actual historical lower-envelope rule, not a
-substituted sigma band. Require a positive slope for BUY and block overlapping
-signals for 252 sessions. Evaluate 21/63/126/252-session returns and touches of
-the frozen, extended mean, excluding incomplete outcome windows.
+only its prefix. BUY requires a positive slope and the latest residual at or
+below the unweighted 20th percentile of that prefix's residuals. Select signals
+at least 126 trading sessions apart. This evidence rule does NOT change the
+drawn lower channel. Evaluate 21/63/126/252-session returns and touches of the
+frozen, extended mean, excluding incomplete outcome windows. The 252-session
+outcome windows can overlap under the prescribed 126-session signal spacing.
 
-WINNER additionally needs at least ten observed 126-session BUY outcomes and
-a hit rate ≥60%. Under three years is INSUFFICIENT DATA. Thereafter a
-nonpositive slope is LOSER regardless of Pull; positive slopes with fewer than
-ten outcomes are INSUFFICIENT DATA before considering TRENDING, NOT
-MEAN-REVERTING.
+Apply the verdict rules in exactly this order, stopping at the first match:
+nonpositive current slope → LOSER; WEAK Pull → TRENDING, NOT MEAN-REVERTING;
+fewer than six selected walk-forward signals → PROMISING — LIMITED TRACK RECORD;
+126-day hit rate ≥60% → WINNER; otherwise MEAN-REVERTING, NO PROVEN EDGE.
+The six-signal gate counts selected signals; each horizon separately reports its
+actually observed outcomes. Show counts and any available 126-day hit rate for
+the neutral PROMISING label. Only TRENDING appends the descriptive-only Position note.
 
-**Why:** The checklist's desired PLTR label can conflict with the explicit
-ten-signal minimum. The user instructed reporting differing computed results,
-not changing thresholds to force expected answers.
+**Why:** The user's revised brief explicitly replaced the old lower-envelope
+entry, 252-session spacing, ten-outcome gate and insufficient-data precedence.
+They required this ordered decision tree and instructed reporting differing
+computed results rather than changing thresholds to force expected answers.
 
 **How to apply:** Show counts and this precedence, and disclose sparse or empty
 cohorts rather than manufacturing hit rates. Keep the evidence expandable,

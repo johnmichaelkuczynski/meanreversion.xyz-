@@ -147,10 +147,12 @@ def _evidence_pull(evidence, evidence_present=True):
             )
         except (TypeError, ValueError, OverflowError):
             half_life_text = "Unavailable"
-    pvalue = _evidence_value(evidence.get("adf_pvalue"))
-    crossings = _evidence_value(evidence.get("crossings_per_year"))
+    raw_pvalue = evidence.get("adf_pvalue")
+    raw_crossings = evidence.get("crossings_per_year")
+    pvalue = f"{raw_pvalue:.3f}" if raw_pvalue is not None else "Unavailable"
+    crossings = f"{raw_crossings:.1f}" if raw_crossings is not None else "Unavailable"
     return (
-        f"{strength} — half-life {half_life_text}, ADF p = {pvalue}, "
+        f"{strength} — half-life {half_life_text}, ADF p={pvalue}, "
         f"crossings {crossings}/yr"
     )
 
@@ -232,16 +234,19 @@ def _render_mean_reversion_evidence(evidence):
                 "per-horizon results were not supplied."
             )
         st.caption(
-            "Expanding prefixes; existing seven-year weighting unchanged. The lower envelope "
-            "is historical, not a sigma band. Signals are non-overlapping for 252 trading days; "
+            "Expanding prefixes after three calendar years; existing seven-year weighting unchanged. "
+            "BUY requires positive slope and a residual in the bottom 20% of that prefix. "
+            "Signals are spaced at least 126 trading days apart; 252-day outcome windows may overlap. "
             "each mean is frozen and extended forward. Incomplete horizons are excluded per row. "
             "Statistical evidence is not a profit guarantee."
         )
         st.caption(
             "ADF uses a constant, no trend, and AIC-selected lags on the fitted residuals. "
             "Its standard p-value is not a calibrated probability of a profitable trade. "
-            "A downward slope remains LOSER once three years exist; otherwise fewer than "
-            "ten observed 126-day BUY outcomes takes precedence over a positive-trend label."
+            "Verdict order: nonpositive slope is LOSER; WEAK Pull is TRENDING, NOT MEAN-REVERTING; "
+            "fewer than six selected BUY signals is PROMISING — LIMITED TRACK RECORD; "
+            "otherwise a 126-day hit rate of at least 60% is WINNER, and other cases are "
+            "MEAN-REVERTING, NO PROVEN EDGE. Counts at each horizon include only observed outcomes."
         )
 
 
@@ -271,6 +276,15 @@ def _headline_evidence_verdict(evidence):
     if not isinstance(evidence, dict):
         return "UNAVAILABLE — evidence calculation failed"
     verdict = evidence.get("verdict") or "UNAVAILABLE — evidence calculation failed"
+    if verdict == "PROMISING — LIMITED TRACK RECORD":
+        validation = evidence.get("walk_forward") or {}
+        count = validation.get("selected_signals", 0)
+        row = next((row for row in validation.get("rows", []) if row.get("horizon") == 126), {})
+        hit = _evidence_percent(row.get("hit_rate"))
+        return (
+            f"{verdict} — {count} BUY signals; "
+            f"126-day hit rate {hit} ({row.get('signals', 0)} evaluated)"
+        )
     if verdict != "INSUFFICIENT DATA":
         return verdict
     validation = evidence.get("walk_forward") or {}
