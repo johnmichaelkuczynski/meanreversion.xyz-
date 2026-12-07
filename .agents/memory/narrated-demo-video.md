@@ -24,15 +24,12 @@ captions and deterministic output.
    audio and video separately, then mux. In the final mux use `-c:v copy` (do NOT
    re-encode the whole video — that is what blew the 120s tool timeout); only the
    audio mix is re-encoded.
-6. Optional soft music bed: `generateMusic`, mix under narration at ~volume=0.10
-   with a fade-out via `amix`.
-7. Long ffmpeg builds: `nohup ... &` is unreliable (background procs die when the
-   bash-tool shell exits). Instead run the build as a TEMPORARY console workflow
-   (`configureWorkflow` outputType:"console", redirect to a log), poll the log /
-   `getWorkflowStatus` until done, then `removeWorkflow`. ALWAYS write the final mux
-   to a temp file and `mv` into place on success — a build killed at the 120s tool
-   timeout mid-write leaves a corrupt "partial file" mp4 (ffprobe still reports a
-   duration; only a full decode `ffmpeg -i x -f null -` exposes the NAL errors).
+6. Long ffmpeg builds: use the supported `ShellExec(run_in_background:true)`
+   task, not unmanaged `nohup ... &`. File-only video production does not need
+   an application workflow or a running-app restart. Write the final mux to a
+   temporary file and replace the deliverable only after successful encoding.
+   A killed build can leave an apparently valid-duration partial MP4; verify
+   the entire file with `ffmpeg -v error -i x -f null -`, not just ffprobe.
 
 ## Real moving app footage (not static screenshots)
 **Rule:** To show REAL moving app footage, record the running app with Playwright

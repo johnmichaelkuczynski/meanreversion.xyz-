@@ -950,3 +950,17 @@ mtime_ms = 1796646342035
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/da329a9b-6587-4ee7-8f16-bb2e730a4903/8e84c194-fd09-406a-9ead-ec1659c2982e"
 storage_version_token = "1796646457056611"
 content_type = "text/csv"
+
+[[outputs]]
+id = "RL6QY7_UrMD0qn6czTldp"
+uri = "file://generated-artifacts/mean-reversion-animated/Mean-Reversion-Animated-30s.mp4"
+type = "video"
+title = "Mean Reversion — 30-second animated TikTok video"
+description = "1080×1920 vertical MP4 with original motion graphics, British-style male narration, synchronized captions, and meanreversion.xyz prominently displayed throughout. No background music."
+logical_id = "6b1752fc-2093-4b1f-9304-fda898f686b3"
+content_hash = "sha256:f2d0464a686fa1e8f651bea761e10c2ab6d1b274f2004dd71cde2eee1b05db78"
+size = 1777457
+mtime_ms = 1796661613799
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/6b1752fc-2093-4b1f-9304-fda898f686b3/4086b28f-70f3-4b3f-988a-044bf3976fa9"
+storage_version_token = "1796661708399117"
+content_type = "video/mp4"
