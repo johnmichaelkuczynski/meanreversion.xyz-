@@ -12,7 +12,7 @@ import streamlit as st
 from mean_reversion_channels import CHANNELS, channel_readout, hit_probability, fit_channel
 from mean_reversion_chart import render_channel_chart
 from mean_reversion_examples import render_illustrated_rankings
-from mean_reversion_history import render_history_start
+from mean_reversion_history import active_history_window, render_history_window
 from mean_reversion_readout import POSITION_DATE, render_stock_readout, render_score_details
 from mean_reversion_winner import (
     CONFIG,
@@ -37,6 +37,7 @@ _PRIMARY_INPUT = "mr_workspace_primary_input"
 _TOP_PRIMARY_INPUT = "mr_workspace_top_primary_input"
 _COMPARE_INPUT = "mr_workspace_compare_input"
 _DATE_INPUT = "mr_workspace_projection_date"
+_WINDOW_LAST = "mr_workspace_window_last_date"
 _DEFAULT_HORIZON = "mr_workspace_default_horizon"
 _VIEW_REVISION = "mr_workspace_view_revision"
 _CONTROL_ACK = "mr_workspace_control_ack"
@@ -112,34 +113,44 @@ def _add_calendar_years(day, years):
         return day.replace(year=year, day=28)
 
 
-def _default_projection_date(last):
-    return _add_calendar_years(max(last, date.today()), 3)
+def _default_projection_date(last, full_last=None):
+    anchor = max(last, date.today()) if (full_last is None or last >= full_last) else last
+    return _add_calendar_years(anchor, 3)
 
 
-def _projection_control_limits(primary):
+def _projection_control_limits(primary, full_primary=None):
     last = date.fromisoformat(primary["dates"][-1])
-    anchor = max(last, date.today())
+    full_last = date.fromisoformat(full_primary["dates"][-1]) if full_primary else last
+    anchor = max(last, date.today()) if last >= full_last else last
     return anchor, _add_calendar_years(anchor, 20)
+
+
+def _active_primary():
+    full_primary = st.session_state.get(_PRIMARY)
+    return active_history_window(full_primary) if full_primary else None
 
 
 def _extend_projection_twenty_years():
     """Choose a calendar horizon without changing the historical fit."""
-    primary = st.session_state.get(_PRIMARY)
+    full_primary = st.session_state.get(_PRIMARY)
+    primary = _active_primary()
     if primary:
-        _, maximum = _projection_control_limits(primary)
+        _, maximum = _projection_control_limits(primary, full_primary)
         st.session_state[_DATE_INPUT] = maximum
 
 
 def _restore_projection_view():
     """Restore the three-year horizon and discard only the chart's zoom/pan."""
-    primary = st.session_state.get(_PRIMARY)
+    full_primary = st.session_state.get(_PRIMARY)
+    primary = _active_primary()
     if primary:
         last = date.fromisoformat(primary["dates"][-1])
-        st.session_state[_DATE_INPUT] = _default_projection_date(last)
+        full_last = date.fromisoformat(full_primary["dates"][-1]) if full_primary else last
+        st.session_state[_DATE_INPUT] = _default_projection_date(last, full_last)
         st.session_state[_VIEW_REVISION] = st.session_state.get(_VIEW_REVISION, 0) + 1
 
 
-def _analysis_start_changed():
+def _analysis_window_changed():
     """Refit the displayed window without retaining a zoom from the old one."""
     st.session_state[_VIEW_REVISION] = st.session_state.get(_VIEW_REVISION, 0) + 1
 
@@ -148,7 +159,8 @@ def _apply_chart_control(action):
     """Acknowledge iframe actions before constructing the date-input widget."""
     if not isinstance(action, dict):
         return
-    primary = st.session_state.get(_PRIMARY)
+    full_primary = st.session_state.get(_PRIMARY)
+    primary = _active_primary()
     action_id = action.get("id")
     if (not primary or action.get("symbol") != primary["symbol"]
             or not isinstance(action_id, str) or not 0 < len(action_id) <= 160
@@ -164,7 +176,7 @@ def _apply_chart_control(action):
         return
     try:
         selected = date.fromisoformat(action["date"])
-        anchor, maximum = _projection_control_limits(primary)
+        anchor, maximum = _projection_control_limits(primary, full_primary)
         if not anchor <= selected <= maximum:
             raise ValueError("Outside the continuous future range")
     except (KeyError, ValueError, TypeError):
@@ -201,6 +213,7 @@ def _replace_primary(input_key=_PRIMARY_INPUT):
         last = date.fromisoformat(history["dates"][-1])
         st.session_state[_DATE_INPUT] = _default_projection_date(last)
         st.session_state[POSITION_DATE] = last
+        st.session_state[_WINDOW_LAST] = last
         st.session_state[_ERROR] = None
         st.session_state[input_key] = history["symbol"]
     except ValueError as exc:
@@ -270,10 +283,10 @@ def _restore_default():
     try:
         history = _load_history("SOXL")
         st.session_state[_PRIMARY] = history
-        st.session_state[_DATE_INPUT] = _default_projection_date(
-            date.fromisoformat(history["dates"][-1])
-        )
-        st.session_state[POSITION_DATE] = date.fromisoformat(history["dates"][-1])
+        last = date.fromisoformat(history["dates"][-1])
+        st.session_state[_DATE_INPUT] = _default_projection_date(last)
+        st.session_state[POSITION_DATE] = last
+        st.session_state[_WINDOW_LAST] = last
         st.session_state[_AUTO_INIT] = True
         st.session_state[_REMOVED] = False
         st.session_state[_ERROR] = None
@@ -422,16 +435,16 @@ def _cached_future_figure(primary, comparisons, end_date):
     return _make_figure(primary, comparisons, model, []).to_plotly_json()
 
 
-def _future_control_payload(primary, comparisons):
+def _future_control_payload(primary, comparisons, full_primary=None):
     if not primary:
         return None, None
-    anchor, maximum = _projection_control_limits(primary)
+    anchor, maximum = _projection_control_limits(primary, full_primary)
+    last = date.fromisoformat(primary["dates"][-1])
+    full_last = date.fromisoformat(full_primary["dates"][-1]) if full_primary else last
     controls = {
         "anchor_date": anchor.isoformat(),
         "maximum_date": maximum.isoformat(),
-        "default_date": _default_projection_date(
-            date.fromisoformat(primary["dates"][-1])
-        ).isoformat(),
+        "default_date": _default_projection_date(last, full_last).isoformat(),
         "acknowledged_action_id": st.session_state.get(_CONTROL_ACK),
         "error": st.session_state.get(_CONTROL_ERROR),
     }
@@ -584,7 +597,8 @@ def render_mean_reversion_workspace():
         with st.spinner("Loading the SOXL example…"):
             _restore_default()
 
-    primary = st.session_state.get(_PRIMARY)
+    full_primary = st.session_state.get(_PRIMARY)
+    primary = full_primary
     if st.session_state.get(_ERROR):
         st.markdown(
             "<div class='mr-input-feedback' role='status' "
@@ -593,7 +607,7 @@ def render_mean_reversion_workspace():
             unsafe_allow_html=True,
         )
     if primary:
-        primary = render_history_start(primary, _analysis_start_changed)
+        primary = render_history_window(primary, _analysis_window_changed)
     reading = _winner_reading(primary) if primary else (None, None, [])
     if not primary:
         if st.session_state.get(_ERROR):
@@ -605,9 +619,16 @@ def render_mean_reversion_workspace():
     model, rows, selected = None, [], None
     if primary:
         last = date.fromisoformat(primary["dates"][-1])
+        full_last = date.fromisoformat(full_primary["dates"][-1]) if full_primary else last
         maximum = date.max
-        suggested = _default_projection_date(last)
+        suggested = _default_projection_date(last, full_last)
+        if st.session_state.get(_WINDOW_LAST) != last:
+            st.session_state[_WINDOW_LAST] = last
+            st.session_state[_DATE_INPUT] = suggested
+            st.session_state[POSITION_DATE] = last
         value = st.session_state.get(_DATE_INPUT, suggested)
+        if not isinstance(value, date):
+            value = suggested
         # Upgrade the previous one-year default once; retain custom dates and
         # allow users to choose short horizons normally after this migration.
         if st.session_state.get(_DEFAULT_HORIZON) != 3:
@@ -664,10 +685,16 @@ def render_mean_reversion_workspace():
     figure = _make_figure(primary, comparisons, model, rows)
     # A changed revision resets Plotly's stored zoom as well as the date input.
     figure.update_layout(
-        uirevision=f"{primary['symbol'] if primary else ''}:{selected}:"
-                   f"{st.session_state.get(_VIEW_REVISION, 0)}",
+        uirevision=(
+            f"{primary['symbol'] if primary else ''}:"
+            f"{primary['dates'][0] if primary else ''}:"
+            f"{primary['dates'][-1] if primary else ''}:"
+            f"{selected}:{st.session_state.get(_VIEW_REVISION, 0)}"
+        ),
     )
-    future_figure, future_controls = _future_control_payload(primary, comparisons)
+    future_figure, future_controls = _future_control_payload(
+        primary, comparisons, full_primary=full_primary,
+    )
     render_channel_chart(
         figure,
         primary, model, rows, selected,

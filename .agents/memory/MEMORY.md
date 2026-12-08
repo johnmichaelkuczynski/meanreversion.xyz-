@@ -33,4 +33,4 @@
 - [Tiingo price feed](tiingo-price-feed.md) — active SOXL quotes use Tiingo; valid timestamped reference prices may have null entitlement-only trade fields.
 - [Preview port forwarding](preview-port-forwarding.md) — verify the user's exact selected address and rendered page; explicit :5000 validity depends on the external mapping.
 - [Mean Reversion future controls](mean-reversion-projection-defaults.md) — three-year default, continuous 0–20-year horizon, optional floating panel, and one-click restoration.
-- [Historical analysis start date](mean-reversion-history-window.md) — users choose the beginning of the selected stock's actual analysis history, not merely the chart's visible range.
+- [Historical analysis interval](mean-reversion-history-window.md) — users choose both start and end dates for the stock's actual analysis interval, not merely chart visibility.

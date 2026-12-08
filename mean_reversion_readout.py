@@ -338,6 +338,8 @@ def render_stock_readout(history, company_name, analysis, scores, channel=None):
         first = date.fromisoformat(history["dates"][0] if has_chart_mean else analysis["trend_dates"][0])
         last = date.fromisoformat(history["dates"][-1] if has_chart_mean else analysis["trend_dates"][-1])
         chosen = st.session_state.get(POSITION_DATE, last)
+        if not isinstance(chosen, date):
+            chosen = last
         st.session_state[POSITION_DATE] = min(last, max(first, chosen))
         selected = st.session_state[POSITION_DATE]
         position = (chart_position(history, channel, selected) if has_chart_mean
