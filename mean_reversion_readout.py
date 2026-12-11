@@ -10,12 +10,18 @@ import streamlit as st
 
 from mean_reversion_winner import CONFIG
 from mean_reversion_channels import YEAR_DAYS
+from crypto_assets import fetch_crypto_quote, format_asset_price, is_crypto_symbol
 
 POSITION_DATE = "mr_workspace_position_date"
 
 
 @st.cache_data(ttl=20, show_spinner=False)
 def _current_quote(symbol):
+    if is_crypto_symbol(symbol):
+        try:
+            return fetch_crypto_quote(symbol)
+        except Exception:
+            return None
     from tiingo_market_data import TiingoError, fetch_quote
     try:
         return fetch_quote(symbol)
@@ -29,7 +35,7 @@ def headline_price(history, quote):
         price = quote.get("price")
         if isinstance(price, (int, float)) and isfinite(price) and price > 0:
             return (
-                f"Current price: ${price:,.2f}",
+                f"Current price: {format_asset_price(price)}",
                 " · ".join(str(p) for p in (
                     quote.get("source"), quote.get("observed_label") or quote.get("observed_at")
                 ) if p),
@@ -38,7 +44,7 @@ def headline_price(history, quote):
     if len(prices) and len(dates):
         price = float(prices[-1])
         if isfinite(price) and price > 0:
-            return f"Latest close: ${price:,.2f}", f"As of {dates[-1]} · Not a live quote"
+            return f"Latest close: {format_asset_price(price)}", f"As of {dates[-1]} · Not a live quote"
     return "Current price: unavailable", ""
 
 
@@ -77,7 +83,7 @@ def headline_day_change(history, quote):
     change = current - previous
     percent = 100 * change / previous
     sign = "+" if change >= 0 else "−"
-    return f"Day change: {percent:+.2f}% ({sign}${abs(change):,.2f})", context
+    return f"Day change: {percent:+.2f}% ({sign}{format_asset_price(abs(change))})", context
 
 
 def dated_position(history, analysis, selected):

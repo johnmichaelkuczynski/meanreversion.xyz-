@@ -295,7 +295,8 @@ def _restore_default():
 
 
 def _price(value):
-    return "Not available" if value is None else f"${float(value):,.2f}"
+    from crypto_assets import format_asset_price
+    return format_asset_price(value)
 
 
 def _probability(value):
@@ -417,7 +418,9 @@ def _make_figure(primary, comparisons, model, readouts):
     if primary and positive_values:
         low, high = math.log10(floor), math.log10(max(positive_values)*1.15)
         ticks = [10**(low+(high-low)*i/5) for i in range(6)]
+        from crypto_assets import format_asset_price
         labels = [
+            format_asset_price(value) if value < 0.01 else
             f"${value:,.2f}" if value < 1 else
             f"${value:,.1f}".rstrip("0").rstrip(".") if value < 10 else
             f"${value:,.0f}" for value in ticks

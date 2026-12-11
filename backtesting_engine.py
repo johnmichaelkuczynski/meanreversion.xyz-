@@ -169,11 +169,12 @@ def backtest_oversold_level(
             "baseline_median": base_stats["median"],
         })
 
+    from crypto_assets import format_asset_price
     episode_details = []
     for idx in entry_indices:
         row = {
             "Entry date": dates[idx].date().isoformat(),
-            "Entry price": f"${prices[idx]:,.2f}",
+            "Entry price": format_asset_price(prices[idx]),
             "Below mean": f"{abs(pct_dev[idx]):.1f}%",
         }
         for short_label, days, _ in HORIZONS:

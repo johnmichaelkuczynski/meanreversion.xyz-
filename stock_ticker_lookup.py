@@ -17,15 +17,20 @@ class TickerLookupUnavailable(RuntimeError):
 
 @st.cache_data(ttl=900, max_entries=256, show_spinner=False)
 def search_stock_tickers(query):
-    """Search real Tiingo security names; never request price history."""
+    """Search supported crypto names and Tiingo security names; never request price history."""
     import os
+    from crypto_assets import search_crypto_tickers
 
     query = " ".join(str(query or "").split())
     if not 2 <= len(query) <= 80:
-        raise ValueError("Enter at least two letters of a company name or ticker.")
+        raise ValueError("Enter at least two letters of a company or crypto name or ticker.")
+    crypto_matches = search_crypto_tickers(query)
     key = os.environ.get("TIINGO_API_KEY", "").strip()
     if not key:
+        if crypto_matches:
+            return crypto_matches[:8]
         raise TickerLookupUnavailable("Ticker lookup is not configured.")
+    payload = []
     try:
         response = requests.get(
             "https://api.tiingo.com/tiingo/utilities/search",
@@ -34,12 +39,19 @@ def search_stock_tickers(query):
             timeout=(3, 8),
         )
         response.raise_for_status()
-        payload = response.json()
-        if not isinstance(payload, list):
-            raise ValueError("Unexpected security-search response.")
+        raw_payload = response.json()
+        if isinstance(raw_payload, list):
+            payload = raw_payload
     except (requests.RequestException, ValueError):
+        if crypto_matches:
+            return crypto_matches[:8]
         raise TickerLookupUnavailable("Ticker lookup is temporarily unavailable.") from None
     results, seen = [], set()
+    for row in crypto_matches:
+        if row["symbol"] not in seen:
+            results.append(row)
+            seen.add(row["symbol"])
+    stock_rows = []
     for row in payload:
         if not isinstance(row, dict) or row.get("isActive") is False:
             continue
@@ -51,10 +63,10 @@ def search_stock_tickers(query):
         if not name or not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,29}", symbol):
             continue
         if symbol not in seen:
-            results.append({"symbol": symbol, "name": name})
+            stock_rows.append({"symbol": symbol, "name": name})
             seen.add(symbol)
-    results.sort(key=lambda item: item["symbol"].casefold() != query.casefold())
-    return results[:8]
+    stock_rows.sort(key=lambda item: item["symbol"].casefold() != query.casefold())
+    return (results + stock_rows)[:8]
 
 
 def _lookup_keys(prefix="mr"):
@@ -90,8 +102,8 @@ def render_ticker_lookup(on_select, key_prefix="mr"):
         with st.form(f"{key_prefix}_ticker_lookup_form", border=False):
             name, action = st.columns([4, 1], vertical_alignment="bottom")
             name.text_input(
-                "Find a stock ticker by company name",
-                placeholder="e.g. Disney",
+                "Find a stock or crypto ticker by name",
+                placeholder="e.g. Disney, Bitcoin, Solana",
                 key=query_key,
                 max_chars=80,
             )

@@ -17,16 +17,23 @@ class StockHistoryUnavailable(RuntimeError):
 
 
 def normalize_stock_symbol(value):
+    from crypto_assets import canonical_crypto_symbol
+    crypto = canonical_crypto_symbol(value)
+    if crypto:
+        return crypto
     symbol = str(value or "").strip().upper()
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,29}", symbol):
-        raise ValueError("Enter a stock symbol such as AAPL, MSFT, or BRK.B.")
+        raise ValueError("Enter a stock or crypto symbol such as AAPL, MSFT, BTC, or SOL.")
     return symbol
 
 
 def load_stock_name(symbol):
-    """Read a security's real display name from the existing Tiingo feed."""
+    """Read a security's real display name from the crypto catalog or Tiingo feed."""
     import os
     import requests
+    from crypto_assets import is_crypto_symbol, load_crypto_name
+    if is_crypto_symbol(symbol):
+        return load_crypto_name(symbol)
     code = normalize_stock_symbol(symbol).removesuffix(".US").replace(".", "-")
     key = os.environ.get("TIINGO_API_KEY", "").strip()
     if not key:
@@ -49,6 +56,9 @@ def load_stock_history(symbol, *, start_date="2000-01-01", tiingo_only=False):
     import pandas as pd
     import requests
     from chart_payload import clean_chart_points
+    from crypto_assets import is_crypto_symbol, load_crypto_history
+    if is_crypto_symbol(symbol):
+        return load_crypto_history(symbol, start_date=start_date)
     if not tiingo_only and os.environ.get("EODHD_API_KEY", "").strip():
         from data_providers import get_custom_benchmark_history
         code = re.sub(r"\.([AB])$", r"-\1.US", symbol)
