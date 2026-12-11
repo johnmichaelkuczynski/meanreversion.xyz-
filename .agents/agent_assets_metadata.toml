@@ -964,3 +964,17 @@ mtime_ms = 1796661613799
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/6b1752fc-2093-4b1f-9304-fda898f686b3/4086b28f-70f3-4b3f-988a-044bf3976fa9"
 storage_version_token = "1796661708399117"
 content_type = "video/mp4"
+
+[[outputs]]
+id = "6MgAp0uArnBM9CpckLLI9"
+uri = "file://generated-artifacts/backtesting-tiktok/Mean-Reversion-Backtesting-TikTok-30s.mp4"
+type = "video"
+title = "Mean Reversion Backtesting — 30s TikTok Video"
+description = "30-second vertical 1080x1920 animated TikTok promo explaining the zero-lookahead walk-forward Backtesting page for stocks and 36 cryptocurrencies, with British-style male narration, synchronized captions, no music, and https://meanreversion.xyz/ prominently displayed throughout."
+logical_id = "b72abc92-b66d-42d0-a903-43c16cf73ad9"
+content_hash = "sha256:fb14a21b59c5e292122b5956cc969b7b09165ae69198e7392090886c767457a7"
+size = 1330969
+mtime_ms = 1797011881848
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/b72abc92-b66d-42d0-a903-43c16cf73ad9/94c5e23f-777b-4cc8-b4cf-50aa18e90efb"
+storage_version_token = "1797011897121657"
+content_type = "video/mp4"
