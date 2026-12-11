@@ -978,3 +978,17 @@ mtime_ms = 1797011881848
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/b72abc92-b66d-42d0-a903-43c16cf73ad9/94c5e23f-777b-4cc8-b4cf-50aa18e90efb"
 storage_version_token = "1797011897121657"
 content_type = "video/mp4"
+
+[[outputs]]
+id = "6ZvgkqxlscAIxVlpAU95g"
+uri = "file://generated-artifacts/backtesting-reversion-video/Backtesting-and-Reversion-Adjusted-Return-60s.mp4"
+type = "video"
+title = "Backtesting & Reversion-Adjusted Expected Return — 60s Video"
+description = "60-second vertical 1080x1920 animated video explaining both zero-lookahead walk-forward Backtesting and the Reversion-Adjusted Expected Return (with verified SOXL and BTC examples), relaxed British male narration, synchronized captions, no background music, and https://meanreversion.xyz/ prominently displayed throughout."
+logical_id = "daeec857-e404-40f5-9bf1-5f35667ede9f"
+content_hash = "sha256:6923d7cb2399a3f61c4d932eec37cca6a855e2565529cee93df56e7f245fe4a5"
+size = 2607755
+mtime_ms = 1797029642901
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/daeec857-e404-40f5-9bf1-5f35667ede9f/c537edd0-82b1-4e1b-b976-21653c79ff41"
+storage_version_token = "1797029684204621"
+content_type = "video/mp4"
