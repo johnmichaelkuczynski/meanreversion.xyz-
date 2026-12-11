@@ -10,14 +10,8 @@ import streamlit as st
 
 from mean_reversion_winner import CONFIG
 from mean_reversion_channels import YEAR_DAYS
-from mean_reversion_distance_outcomes import compute_distance_outcomes, render_distance_outcomes_html
 
 POSITION_DATE = "mr_workspace_position_date"
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def _cached_distance_outcomes(history, current_pct_rounded):
-    return compute_distance_outcomes(history, current_pct_rounded)
 
 
 @st.cache_data(ttl=20, show_spinner=False)
@@ -464,9 +458,6 @@ def render_stock_readout(history, company_name, analysis, scores, channel=None):
         """,
         unsafe_allow_html=True,
     )
-    if position is not None and (has_chart_mean or has_scoring_mean):
-        distance_outcome = _cached_distance_outcomes(history, round(float(position[1]), 4))
-        st.markdown(render_distance_outcomes_html(distance_outcome), unsafe_allow_html=True)
     if evidence_present:
         _render_mean_reversion_evidence(evidence)
     if has_chart_mean or has_scoring_mean:
