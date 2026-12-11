@@ -57,47 +57,60 @@ def search_stock_tickers(query):
     return results[:8]
 
 
-def _search():
-    query = " ".join(st.session_state.get(QUERY_KEY, "").split())
-    st.session_state[SEARCHED_KEY] = query
-    st.session_state[RESULTS_KEY] = []
-    st.session_state.pop(ERROR_KEY, None)
+def _lookup_keys(prefix="mr"):
+    return (
+        f"{prefix}_ticker_lookup_query",
+        f"{prefix}_ticker_lookup_results",
+        f"{prefix}_ticker_lookup_error",
+        f"{prefix}_ticker_lookup_searched",
+    )
+
+
+def _search(prefix="mr"):
+    query_key, results_key, error_key, searched_key = _lookup_keys(prefix)
+    query = " ".join(st.session_state.get(query_key, "").split())
+    st.session_state[searched_key] = query
+    st.session_state[results_key] = []
+    st.session_state.pop(error_key, None)
     try:
-        st.session_state[RESULTS_KEY] = search_stock_tickers(query.casefold())
+        st.session_state[results_key] = search_stock_tickers(query.casefold())
     except ValueError as error:
-        st.session_state[ERROR_KEY] = str(error)
+        st.session_state[error_key] = str(error)
     except TickerLookupUnavailable:
-        st.session_state[ERROR_KEY] = (
+        st.session_state[error_key] = (
             "Ticker lookup is temporarily unavailable. Please try again. "
             "You can still enter a ticker below."
         )
 
 
-def render_ticker_lookup(on_select):
+def render_ticker_lookup(on_select, key_prefix="mr"):
     """A compact lookup above the existing ticker entry; no work on page load."""
-    with st.container(border=True, width=560, key="mr_ticker_lookup_box"):
-        with st.form("mr_ticker_lookup_form", border=False):
+    query_key, results_key, error_key, searched_key = _lookup_keys(key_prefix)
+    with st.container(border=True, width=560, key=f"{key_prefix}_ticker_lookup_box"):
+        with st.form(f"{key_prefix}_ticker_lookup_form", border=False):
             name, action = st.columns([4, 1], vertical_alignment="bottom")
             name.text_input(
                 "Find a stock ticker by company name",
                 placeholder="e.g. Disney",
-                key=QUERY_KEY,
+                key=query_key,
                 max_chars=80,
             )
-            action.form_submit_button("Look up", on_click=_search, use_container_width=True)
-        error = st.session_state.get(ERROR_KEY)
+            action.form_submit_button(
+                "Look up", on_click=_search, args=(key_prefix,), use_container_width=True,
+            )
+        error = st.session_state.get(error_key)
         if error:
             st.info(error)
-        elif SEARCHED_KEY in st.session_state:
-            results = st.session_state.get(RESULTS_KEY, [])
+        elif searched_key in st.session_state:
+            results = st.session_state.get(results_key, [])
             if not results:
                 st.info("No matching stocks found. Try another company name or spelling.")
             else:
-                st.caption(f"Matches for “{st.session_state[SEARCHED_KEY]}” — select one to analyze:")
+                st.caption(f"Matches for “{st.session_state[searched_key]}” — select one to analyze:")
                 for row in results:
                     st.button(
                         f"{row['symbol']} — {row['name']}",
-                        key=f"mr_lookup_use_{row['symbol']}",
+                        key=f"{key_prefix}_lookup_use_{row['symbol']}",
                         on_click=on_select,
                         args=(row["symbol"],),
                         use_container_width=True,

@@ -20,9 +20,10 @@ _channel_panel = components.declare_component(
 
 
 def render_channel_chart(figure, primary, model, rows, selected_date, *,
-                         future_figure=None, future_controls=None, on_action=None):
+                         future_figure=None, future_controls=None, on_action=None,
+                         key_prefix="mean_reversion_workspace"):
     """Pass the existing figure and calculated estimates; never recalculate odds."""
-    key = f"mean_reversion_workspace_chart_{_revision}"
+    key = f"{key_prefix}_chart_{_revision}"
 
     def handle_change():
         if on_action:

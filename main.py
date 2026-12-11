@@ -26,12 +26,14 @@ if st.query_params.get("checkout") in {"success", "cancelled"}:
 
 # Page-one paid ticker requests use a single Google-to-Stripe continuation.
 from mean_reversion_workspace import render_mean_reversion_workspace
+from backtesting_workspace import render_backtesting_workspace
 
 page = st.navigation(
     [
         st.Page(render_mean_reversion_workspace, title="1 · Mean Reversion", default=True),
         st.Page("app.py", title="2 · SOXL", url_path="soxl"),
         st.Page("tqqq.py", title="3 · TQQQ", url_path="tqqq"),
+        st.Page(render_backtesting_workspace, title="4 · Backtesting", url_path="backtesting"),
     ],
     position="top",
 )

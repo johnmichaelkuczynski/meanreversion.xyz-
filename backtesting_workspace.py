@@ -1,0 +1,642 @@
+"""Independent Backtesting page for oversold mean-reversion profit analysis."""
+
+from datetime import date
+from html import escape
+import json
+import math
+
+import plotly.graph_objects as go
+from plotly.utils import PlotlyJSONEncoder
+import streamlit as st
+
+from backtesting_engine import backtest_oversold_level, render_backtest_readout_html
+from mean_reversion_channels import CHANNELS, channel_readout, fit_channel, hit_probability
+from mean_reversion_chart import render_channel_chart
+from mean_reversion_readout import _current_quote, chart_position, headline_day_change, headline_price
+from stock_chart_api import load_stock_history, load_stock_name, normalize_stock_symbol
+from stock_ticker_lookup import render_ticker_lookup
+from ticker_access import can_analyze_ticker, render_ticker_unlock
+
+_PRIMARY = "bt_workspace_primary"
+_COMPARISONS = "bt_workspace_comparisons"
+_ERROR = "bt_workspace_error"
+_REMOVED = "bt_workspace_chart_removed"
+_TOP_PRIMARY_INPUT = "bt_workspace_top_primary_input"
+_COMPARE_INPUT = "bt_workspace_compare_input"
+_DATE_INPUT = "bt_workspace_projection_date"
+_VIEW_REVISION = "bt_workspace_view_revision"
+_CONTROL_ACK = "bt_workspace_control_ack"
+_CONTROL_ERROR = "bt_workspace_control_error"
+_SHOW_LINES = "bt_workspace_show_trendlines"
+_CUSTOM_OVERSOLD = "bt_workspace_custom_oversold_pct"
+_CUSTOM_SYMBOL = "bt_workspace_custom_symbol"
+_LOCKED = "bt_workspace_locked_ticker"
+_LOCKED_MODE = "bt_workspace_locked_mode"
+_COLORS = {kind: color for kind, _, color in CHANNELS}
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_stock_history(symbol):
+    return load_stock_history(symbol, start_date="1900-01-01", tiingo_only=True)
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _cached_company_name(symbol):
+    try:
+        return load_stock_name(symbol)
+    except Exception:
+        return "Company name unavailable"
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_channel(history, end_date):
+    return fit_channel(history, end_date=end_date)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_oversold_backtest(history, oversold_pct_rounded):
+    return backtest_oversold_level(history, oversold_pct_rounded)
+
+
+def _lock_ticker(symbol, mode):
+    st.session_state[_LOCKED] = symbol
+    st.session_state[_LOCKED_MODE] = mode
+    st.session_state[_ERROR] = None
+
+
+def _load_history(symbol):
+    symbol = normalize_stock_symbol(symbol)
+    symbol = "AAPL" if symbol == "APPL" else symbol
+    history = _cached_stock_history(symbol)
+    if history.get("symbol") != symbol:
+        raise ValueError("The price feed returned a different ticker. Your chart was not replaced.")
+    return history
+
+
+def _add_calendar_years(day, years):
+    year = min(day.year + years, date.max.year)
+    try:
+        return day.replace(year=year)
+    except ValueError:
+        return day.replace(year=year, day=28)
+
+
+def _default_projection_date(last):
+    return _add_calendar_years(max(last, date.today()), 3)
+
+
+def _projection_control_limits(primary):
+    last = date.fromisoformat(primary["dates"][-1])
+    anchor = max(last, date.today())
+    return anchor, _add_calendar_years(anchor, 20)
+
+
+def _extend_projection_twenty_years():
+    primary = st.session_state.get(_PRIMARY)
+    if primary:
+        _, maximum = _projection_control_limits(primary)
+        st.session_state[_DATE_INPUT] = maximum
+
+
+def _restore_projection_view():
+    primary = st.session_state.get(_PRIMARY)
+    if primary:
+        last = date.fromisoformat(primary["dates"][-1])
+        st.session_state[_DATE_INPUT] = _default_projection_date(last)
+        st.session_state[_VIEW_REVISION] = st.session_state.get(_VIEW_REVISION, 0) + 1
+
+
+def _toggle_trendlines():
+    st.session_state[_SHOW_LINES] = not st.session_state.get(_SHOW_LINES, True)
+
+
+def _apply_chart_control(action):
+    if not isinstance(action, dict):
+        return
+    primary = st.session_state.get(_PRIMARY)
+    action_id = action.get("id")
+    if (
+        not primary
+        or action.get("symbol") != primary["symbol"]
+        or not isinstance(action_id, str)
+        or not 0 < len(action_id) <= 160
+        or action_id == st.session_state.get(_CONTROL_ACK)
+    ):
+        return
+    kind = action.get("action")
+    if kind not in ("projection", "restore_view"):
+        return
+    st.session_state[_CONTROL_ACK] = action_id
+    st.session_state[_CONTROL_ERROR] = None
+    if kind == "restore_view":
+        _restore_projection_view()
+        return
+    try:
+        selected = date.fromisoformat(action["date"])
+        anchor, maximum = _projection_control_limits(primary)
+        if not anchor <= selected <= maximum:
+            raise ValueError("Outside the continuous future range")
+    except (KeyError, ValueError, TypeError):
+        st.session_state[_CONTROL_ERROR] = "Choose a future date between now and 20 years ahead."
+        return
+    st.session_state[_DATE_INPUT] = selected
+
+
+def _replace_primary(input_key=_TOP_PRIMARY_INPUT):
+    try:
+        requested = normalize_stock_symbol(st.session_state.get(input_key, ""))
+        requested = "AAPL" if requested == "APPL" else requested
+        if not can_analyze_ticker(requested):
+            _lock_ticker(requested, "primary")
+            return
+        st.session_state.pop(_LOCKED, None)
+        current = st.session_state.get(_PRIMARY)
+        if current and current["symbol"] == requested and not st.session_state.get(_ERROR):
+            st.session_state[input_key] = requested
+            return
+        history = _load_history(requested)
+        st.session_state[_PRIMARY] = history
+        st.session_state[_REMOVED] = False
+        st.session_state[_COMPARISONS] = [
+            item for item in st.session_state.get(_COMPARISONS, [])
+            if item["symbol"] != history["symbol"] and can_analyze_ticker(item["symbol"])
+        ]
+        last = date.fromisoformat(history["dates"][-1])
+        st.session_state[_DATE_INPUT] = _default_projection_date(last)
+        st.session_state[_ERROR] = None
+        st.session_state[input_key] = history["symbol"]
+    except ValueError as exc:
+        st.session_state[_ERROR] = str(exc)
+    except Exception:
+        st.session_state[_ERROR] = "Could not load that ticker. Price history is unavailable."
+
+
+def _commit_primary_input(input_key):
+    if str(st.session_state.get(input_key, "")).strip():
+        _replace_primary(input_key)
+
+
+def _select_lookup_ticker(symbol):
+    st.session_state[_TOP_PRIMARY_INPUT] = symbol
+    st.session_state.pop("bt_ticker_lookup_results", None)
+    st.session_state.pop("bt_ticker_lookup_searched", None)
+    _replace_primary(_TOP_PRIMARY_INPUT)
+
+
+def _add_comparison():
+    try:
+        requested = normalize_stock_symbol(st.session_state.get(_COMPARE_INPUT, ""))
+        requested = "AAPL" if requested == "APPL" else requested
+        if not can_analyze_ticker(requested):
+            _lock_ticker(requested, "comparison")
+            return
+        history = _load_history(requested)
+        primary = st.session_state.get(_PRIMARY)
+        symbols = {item["symbol"] for item in st.session_state.get(_COMPARISONS, [])}
+        if primary:
+            symbols.add(primary["symbol"])
+        if history["symbol"] in symbols:
+            raise ValueError(f"{history['symbol']} is already on this chart.")
+        st.session_state[_COMPARISONS] = [*st.session_state.get(_COMPARISONS, []), history]
+        st.session_state[_ERROR] = None
+        st.session_state.pop(_LOCKED, None)
+        st.session_state[_COMPARE_INPUT] = ""
+    except ValueError as exc:
+        st.session_state[_ERROR] = str(exc)
+    except Exception:
+        st.session_state[_ERROR] = "Could not load that comparison. Existing chart is unchanged."
+
+
+def _remove_comparison(symbol):
+    st.session_state[_COMPARISONS] = [
+        item for item in st.session_state.get(_COMPARISONS, [])
+        if item["symbol"] != symbol
+    ]
+
+
+def _remove_last_comparison():
+    items = list(st.session_state.get(_COMPARISONS, []))
+    if items:
+        items.pop()
+    st.session_state[_COMPARISONS] = items
+
+
+def _remove_all_comparisons():
+    st.session_state[_COMPARISONS] = []
+
+
+def _remove_chart():
+    st.session_state[_PRIMARY] = None
+    st.session_state[_REMOVED] = True
+    st.session_state[_ERROR] = None
+
+
+def _restore_default():
+    try:
+        history = _load_history("SOXL")
+        st.session_state[_PRIMARY] = history
+        st.session_state[_TOP_PRIMARY_INPUT] = "SOXL"
+        st.session_state[_DATE_INPUT] = _default_projection_date(
+            date.fromisoformat(history["dates"][-1])
+        )
+        st.session_state[_REMOVED] = False
+        st.session_state[_ERROR] = None
+    except Exception:
+        st.session_state[_ERROR] = "SOXL history is temporarily unavailable."
+
+
+def _price(value):
+    return "Not available" if value is None else f"${float(value):,.2f}"
+
+
+def _probability(value):
+    if value is None:
+        return "Not available"
+    if 0 < value < 0.001:
+        return "<0.1%"
+    if 0.999 < value < 1:
+        return ">99.9%"
+    return f"{float(value):.1%}"
+
+
+def _comparison_points(primary, comparison):
+    p = dict(zip(primary["dates"], primary["prices"]))
+    c = dict(zip(comparison["dates"], comparison["prices"]))
+    common = next((day for day in primary["dates"] if day in c), None)
+    if common is None or not c[common]:
+        return [], [], []
+    factor = p[common] / c[common]
+    days = [day for day in comparison["dates"] if day in p]
+    return days, [c[day] * factor for day in days], [c[day] for day in days]
+
+
+def _make_figure(primary, comparisons, model, show_lines=True):
+    fig = go.Figure()
+    if primary:
+        positive_values = [
+            float(value) for value in primary["prices"] if value and float(value) > 0
+        ]
+        if model and show_lines:
+            positive_values += [
+                float(value)
+                for line in model.get("lines", {}).values()
+                for value in line if value and float(value) > 0
+            ]
+        for comparison in comparisons:
+            _, scaled, _ = _comparison_points(primary, comparison)
+            positive_values += [float(value) for value in scaled if value and value > 0]
+        floor = min(positive_values) * 0.72 if positive_values else None
+
+        fig.add_trace(go.Scatter(
+            x=primary["dates"], y=primary["prices"], mode="lines",
+            name=f"{primary['symbol']} · actual", line={"color": "#283d3a", "width": 2.5},
+            hovertemplate="%{x|%b %d, %Y}<br>Actual: $%{y:,.2f}<extra></extra>",
+        ))
+        if model and show_lines and model.get("line_dates"):
+            custom = []
+            for index, day in enumerate(model["line_dates"]):
+                bits = [day]
+                for kind in ("upper", "median", "lower"):
+                    target = model["lines"][kind][index]
+                    prob = (
+                        hit_probability(model, target, day)
+                        if day >= model["last_date"] else None
+                    )
+                    bits += [
+                        _price(target),
+                        (_probability(prob) if day >= model["last_date"]
+                         else "Historical date — not a forecast"),
+                    ]
+                custom.append(bits)
+            for kind in ("upper", "median", "lower"):
+                fig.add_trace(go.Scatter(
+                    x=model["line_dates"], y=model["lines"][kind], mode="lines",
+                    name={"upper": "Upper trend", "median": "Mean trend", "lower": "Lower trend"}[kind],
+                    line={"color": _COLORS[kind], "width": 2, "dash": "solid"},
+                    customdata=custom,
+                    hoverinfo="none",
+                ))
+        palette = ["#b47a48", "#7086a0", "#9a6680", "#7e8e4c"]
+        for i, comparison in enumerate(comparisons):
+            days, scaled, actual = _comparison_points(primary, comparison)
+            if days:
+                fig.add_trace(go.Scatter(
+                    x=days, y=scaled, mode="lines", name=f"{comparison['symbol']} · normalized",
+                    line={"color": palette[i % len(palette)], "width": 1.8},
+                    customdata=actual,
+                    hovertemplate=(
+                        "%{x|%b %d, %Y}<br>Normalized: $%{y:,.2f}"
+                        "<br>Actual stock price: $%{customdata:,.2f}<extra></extra>"
+                    ),
+                ))
+    fig.update_layout(
+        height=520, margin={"l": 18, "r": 18, "t": 18, "b": 38},
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font={"color": "#40504e", "family": "sans-serif", "size": 13},
+        showlegend=bool(primary), hovermode="closest",
+        hoverlabel={"font": {"size": 18}, "namelength": -1},
+        dragmode="pan",
+        legend={"orientation": "h", "y": 1.08, "x": 0},
+        xaxis={"title": "Date", "showgrid": True, "gridcolor": "rgba(91,111,106,.13)",
+               "zeroline": False, "rangeslider": {"visible": False}},
+        yaxis={"title": "Price (USD; comparisons rebased)", "type": "log",
+               "automargin": True,
+               "tickprefix": "$", "tickformat": "$,.2~f", "showgrid": True,
+               "showexponent": "none", "minorloglabels": "none",
+               "gridcolor": "rgba(91,111,106,.13)", "zeroline": False,
+               **({"range": [math.log10(floor),
+                             math.log10(max(positive_values) * 1.08)]}
+                  if primary and floor and positive_values else {})},
+    )
+    if primary and positive_values:
+        low, high = math.log10(floor), math.log10(max(positive_values) * 1.15)
+        ticks = [10 ** (low + (high - low) * i / 5) for i in range(6)]
+        labels = [
+            f"${value:,.2f}" if value < 1 else
+            f"${value:,.1f}".rstrip("0").rstrip(".") if value < 10 else
+            f"${value:,.0f}" for value in ticks
+        ]
+        fig.update_yaxes(
+            tickmode="array", tickvals=ticks, ticktext=labels,
+            minor={"ticks": "", "showgrid": False}, minorloglabels="none",
+        )
+    return fig
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_future_figure(primary, comparisons, end_date, show_lines):
+    model = _cached_channel(primary, end_date)
+    return _make_figure(primary, comparisons, model, show_lines=show_lines).to_plotly_json()
+
+
+def _future_control_payload(primary, comparisons, show_lines):
+    if not primary:
+        return None, None
+    anchor, maximum = _projection_control_limits(primary)
+    controls = {
+        "anchor_date": anchor.isoformat(),
+        "maximum_date": maximum.isoformat(),
+        "default_date": _default_projection_date(
+            date.fromisoformat(primary["dates"][-1])
+        ).isoformat(),
+        "acknowledged_action_id": st.session_state.get(_CONTROL_ACK),
+        "error": st.session_state.get(_CONTROL_ERROR),
+    }
+    try:
+        future_figure = _cached_future_figure(primary, comparisons, maximum.isoformat(), show_lines)
+        future_figure = json.loads(json.dumps(future_figure, cls=PlotlyJSONEncoder))
+    except ValueError:
+        future_figure = None
+        controls["error"] = "This stock's 20-year projection exceeds the numerical price range."
+    return future_figure, controls
+
+
+def render_backtesting_workspace():
+    """Render the dedicated Backtesting page."""
+    for key, initial in ((_COMPARISONS, []), (_ERROR, None), (_SHOW_LINES, True)):
+        if key not in st.session_state:
+            st.session_state[key] = initial
+
+    locked = st.session_state.get(_LOCKED)
+    if locked and can_analyze_ticker(locked):
+        if st.session_state.get(_LOCKED_MODE) == "comparison":
+            st.session_state[_COMPARE_INPUT] = locked
+            _add_comparison()
+        else:
+            st.session_state[_TOP_PRIMARY_INPUT] = locked
+            _replace_primary(_TOP_PRIMARY_INPUT)
+
+    if st.session_state.get(_LOCKED):
+        render_ticker_unlock(st.session_state[_LOCKED])
+        return
+
+    if not st.session_state.get(_PRIMARY) and not st.session_state.get(_REMOVED):
+        with st.spinner("Loading SOXL…"):
+            _restore_default()
+
+    primary = st.session_state.get(_PRIMARY)
+    model, rows, selected, current_gap = None, [], None, None
+    if primary:
+        last = date.fromisoformat(primary["dates"][-1])
+        suggested = _default_projection_date(last)
+        value = st.session_state.get(_DATE_INPUT, suggested)
+        if not isinstance(value, date) or value < last:
+            value = suggested
+        st.session_state[_DATE_INPUT] = value
+        try:
+            model = _cached_channel(primary, value.isoformat())
+        except ValueError:
+            value = last
+            st.session_state[_DATE_INPUT] = value
+            model = _cached_channel(primary, value.isoformat())
+        selected = value
+        rows = channel_readout(model, selected) if model.get("has_mean") else []
+        _, current_gap, _ = chart_position(primary, model, last)
+
+    # 1. VERY TOP OF SCREEN: Current distance below mean trendline + historical profit readout
+    if primary and current_gap is not None:
+        symbol = escape(str(primary["symbol"]))
+        company = escape(str(_cached_company_name(primary["symbol"])))
+        quote = _current_quote(str(primary["symbol"]))
+        price_text, price_time = headline_price(primary, quote)
+        day_change, day_context = headline_day_change(primary, quote)
+        if current_gap < 0:
+            position_line = f"Currently {abs(current_gap):.1f}% BELOW its mean trendline"
+            position_color = "#166534"
+        elif current_gap > 0:
+            position_line = f"Currently {abs(current_gap):.1f}% ABOVE its mean trendline (not currently oversold)"
+            position_color = "#991b1b"
+        else:
+            position_line = "Currently ON its mean trendline"
+            position_color = "#334155"
+
+        st.markdown(
+            f"""
+            <style>
+            .bt-hero {{ color: #111; margin: 0.1rem 0 0.5rem; line-height: 1.15; }}
+            .bt-hero .bt-ticker {{ font-size: clamp(2.1rem, 5.5vw, 3.6rem); font-weight: 900; letter-spacing: -0.04em; }}
+            .bt-hero .bt-price {{ font-size: clamp(1.35rem, 2.8vw, 1.9rem); font-weight: 800; margin-top: 0.2rem; }}
+            .bt-hero .bt-meta {{ font-size: 0.85rem; color: #475569; margin-bottom: 0.2rem; }}
+            .bt-hero .bt-position {{ font-size: clamp(1.25rem, 2.6vw, 1.75rem); font-weight: 850; color: {position_color}; margin-top: 0.35rem; }}
+            </style>
+            <section class="bt-hero" aria-label="Current oversold status">
+              <div class="bt-ticker">BACKTESTING: {symbol}</div>
+              <div class="bt-meta">{company}</div>
+              <div class="bt-price">{escape(price_text)} · {escape(day_change)}</div>
+              <div class="bt-meta">{escape(price_time)} · {escape(day_context)}</div>
+              <div class="bt-position">{escape(position_line)}</div>
+            </section>
+            """,
+            unsafe_allow_html=True,
+        )
+        if current_gap < 0:
+            oversold_now = round(abs(float(current_gap)), 1)
+            top_result = _cached_oversold_backtest(primary, oversold_now)
+            st.markdown(
+                render_backtest_readout_html(
+                    top_result,
+                    f"Historical profit when bought at least {oversold_now:.1f}% below the mean trendline",
+                ),
+                unsafe_allow_html=True,
+            )
+            if top_result.get("episodes"):
+                with st.expander(f"Inspect the {top_result['episode_count']} historical buy episodes (≥ {oversold_now:.1f}% below mean)"):
+                    st.dataframe(top_result["episodes"], hide_index=True, use_container_width=True)
+        else:
+            st.caption(
+                f"{primary['symbol']} is currently above its mean trendline. "
+                "Use the custom oversold box below the chart to backtest any % below the mean."
+            )
+
+    # 2. TICKER LOOKUP & ENTER TICKER (just like Page 1)
+    render_ticker_lookup(_select_lookup_ticker, key_prefix="bt")
+    with st.container(border=True, key="bt_replace_primary_top_form"):
+        a, b = st.columns([5, 1])
+        a.text_input(
+            "Enter stock ticker",
+            key=_TOP_PRIMARY_INPUT,
+            placeholder="SOXL, AAPL, or another ticker",
+            on_change=_commit_primary_input,
+            args=(_TOP_PRIMARY_INPUT,),
+        )
+        b.write("")
+        st.button(
+            "Replace primary",
+            type="primary",
+            key="bt_replace_primary_top",
+            use_container_width=True,
+            on_click=_replace_primary,
+            args=(_TOP_PRIMARY_INPUT,),
+        )
+
+    if st.session_state.get(_ERROR):
+        st.error(st.session_state[_ERROR])
+
+    # 3. CHART & CONTROLS (same interactive chart functionality as Page 1)
+    if primary:
+        show_lines = st.session_state.get(_SHOW_LINES, True)
+        c1, c2, c3, c4 = st.columns([3.2, 1.3, 1.4, 1.6], vertical_alignment="bottom")
+        c1.date_input(
+            "Projection and readout date",
+            min_value=date.fromisoformat(primary["dates"][-1]),
+            max_value=date.max,
+            key=_DATE_INPUT,
+            help="Extend the three straight trend lines to your chosen future date.",
+        )
+        c2.button(
+            "Extend 20 years",
+            key="bt_extend_twenty_years",
+            on_click=_extend_projection_twenty_years,
+            use_container_width=True,
+        )
+        c3.button(
+            "Restore 3-year view",
+            key="bt_restore_projection_view",
+            on_click=_restore_projection_view,
+            use_container_width=True,
+        )
+        c4.button(
+            "Hide three trendlines" if show_lines else "Draw all three trendlines",
+            key="bt_toggle_three_lines",
+            on_click=_toggle_trendlines,
+            use_container_width=True,
+        )
+
+        comparisons = st.session_state.get(_COMPARISONS, [])
+        figure = _make_figure(primary, comparisons, model, show_lines=show_lines)
+        figure.update_layout(
+            uirevision=(
+                f"bt:{primary['symbol']}:{selected}:{show_lines}:"
+                f"{st.session_state.get(_VIEW_REVISION, 0)}"
+            ),
+        )
+        future_figure, future_controls = _future_control_payload(primary, comparisons, show_lines)
+        render_channel_chart(
+            figure,
+            primary,
+            model,
+            rows if show_lines else [],
+            selected,
+            future_figure=future_figure,
+            future_controls=future_controls,
+            on_action=_apply_chart_control,
+            key_prefix="backtesting_workspace",
+        )
+
+        controls = st.columns([1, 1, 1, 2])
+        controls[0].button("Remove chart", on_click=_remove_chart, key="bt_remove_primary")
+        controls[1].button(
+            "Remove last added",
+            on_click=_remove_last_comparison,
+            disabled=not comparisons,
+            key="bt_remove_last_comparison",
+        )
+        controls[2].button(
+            "Remove all comparisons",
+            on_click=_remove_all_comparisons,
+            disabled=not comparisons,
+            key="bt_remove_all_comparisons",
+        )
+        controls[3].caption(
+            f"{primary['symbol']} · adjusted daily close · through {primary.get('through', '—')}"
+        )
+
+        # 4. UNDERNEATH THE CHART: Custom oversold percentage box + readout
+        if st.session_state.get(_CUSTOM_SYMBOL) != primary["symbol"]:
+            st.session_state[_CUSTOM_SYMBOL] = primary["symbol"]
+            default_pct = round(abs(float(current_gap)), 1) if (current_gap is not None and current_gap < 0) else 30.0
+            st.session_state[_CUSTOM_OVERSOLD] = max(1.0, min(95.0, default_pct))
+
+        with st.container(border=True, key="bt_custom_oversold_box"):
+            st.subheader("Backtest a custom oversold percentage")
+            custom_pct = st.number_input(
+                f"Enter % below the mean trendline for {primary['symbol']} (e.g. 30, 50, 65)",
+                min_value=1.0,
+                max_value=95.0,
+                step=1.0,
+                format="%.1f",
+                key=_CUSTOM_OVERSOLD,
+            )
+            custom_result = _cached_oversold_backtest(primary, round(float(custom_pct), 1))
+            st.markdown(
+                render_backtest_readout_html(
+                    custom_result,
+                    f"Historical profit when {primary['symbol']} was bought at least {custom_pct:.1f}% below its mean",
+                ),
+                unsafe_allow_html=True,
+            )
+            if custom_result.get("episodes"):
+                with st.expander(f"Inspect the {custom_result['episode_count']} historical buy episodes (≥ {custom_pct:.1f}% below mean)"):
+                    st.dataframe(custom_result["episodes"], hide_index=True, use_container_width=True)
+
+        # 5. COMPARE STOCKS (same as Page 1)
+        with st.container(border=True):
+            st.subheader("Compare stocks")
+            with st.form("bt_add_comparison_form"):
+                a, b = st.columns([5, 1])
+                a.text_input(
+                    "Add comparison stock",
+                    key=_COMPARE_INPUT,
+                    placeholder="Add a second, third, or fourth stock",
+                )
+                b.write("")
+                st.form_submit_button(
+                    "Add comparison",
+                    use_container_width=True,
+                    on_click=_add_comparison,
+                )
+        for history in comparisons:
+            left, right = st.columns([1, 5])
+            left.button(
+                f"Remove {history['symbol']}",
+                key=f"bt_remove_{history['symbol']}",
+                on_click=_remove_comparison,
+                args=(history["symbol"],),
+            )
+            right.caption(
+                f"{history['symbol']} · normalized to primary price at first common date · "
+                "true adjusted prices remain available on hover"
+            )
+    else:
+        st.info("No stock selected. Enter a ticker above or restore the SOXL example.")
+        st.button("Show SOXL example", on_click=_restore_default, key="bt_restore_default", type="primary")
