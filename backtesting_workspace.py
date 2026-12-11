@@ -9,7 +9,12 @@ import plotly.graph_objects as go
 from plotly.utils import PlotlyJSONEncoder
 import streamlit as st
 
-from backtesting_engine import backtest_oversold_level, render_backtest_readout_html
+from backtesting_engine import (
+    backtest_oversold_level,
+    compute_adf_pvalue,
+    render_backtest_readout_html,
+    render_reversion_adjusted_html,
+)
 from mean_reversion_channels import CHANNELS, channel_readout, fit_channel, hit_probability
 from mean_reversion_chart import render_channel_chart
 from mean_reversion_readout import _current_quote, chart_position, headline_day_change, headline_price
@@ -56,6 +61,11 @@ def _cached_channel(history, end_date):
 @st.cache_data(ttl=3600, show_spinner=False)
 def _cached_oversold_backtest(history, oversold_pct_rounded):
     return backtest_oversold_level(history, oversold_pct_rounded)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_adf_pvalue(history):
+    return compute_adf_pvalue(history)
 
 
 def _lock_ticker(symbol, mode):
@@ -418,7 +428,7 @@ def render_backtesting_workspace():
             _restore_default()
 
     primary = st.session_state.get(_PRIMARY)
-    model, rows, selected, current_gap = None, [], None, None
+    model, rows, selected, current_gap, adf_pvalue = None, [], None, None, None
     if primary:
         last = date.fromisoformat(primary["dates"][-1])
         suggested = _default_projection_date(last)
@@ -435,6 +445,7 @@ def render_backtesting_workspace():
         selected = value
         rows = channel_readout(model, selected) if model.get("has_mean") else []
         _, current_gap, _ = chart_position(primary, model, last)
+        adf_pvalue = _cached_adf_pvalue(primary)
 
     # 1. VERY TOP OF SCREEN: Current distance below mean trendline + historical profit readout
     if primary and current_gap is not None:
@@ -482,6 +493,9 @@ def render_backtesting_workspace():
                 ),
                 unsafe_allow_html=True,
             )
+            adj_top_html = render_reversion_adjusted_html(top_result, adf_pvalue)
+            if adj_top_html:
+                st.markdown(adj_top_html, unsafe_allow_html=True)
             if top_result.get("episodes"):
                 with st.expander(f"Inspect the {top_result['episode_count']} historical buy episodes (≥ {oversold_now:.1f}% below mean)"):
                     st.dataframe(top_result["episodes"], hide_index=True, use_container_width=True)
@@ -608,6 +622,9 @@ def render_backtesting_workspace():
                 ),
                 unsafe_allow_html=True,
             )
+            adj_custom_html = render_reversion_adjusted_html(custom_result, adf_pvalue)
+            if adj_custom_html:
+                st.markdown(adj_custom_html, unsafe_allow_html=True)
             if custom_result.get("episodes"):
                 with st.expander(f"Inspect the {custom_result['episode_count']} historical buy episodes (≥ {custom_pct:.1f}% below mean)"):
                     st.dataframe(custom_result["episodes"], hide_index=True, use_container_width=True)

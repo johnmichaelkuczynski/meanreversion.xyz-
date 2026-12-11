@@ -5,7 +5,8 @@ from math import isfinite
 import numpy as np
 import pandas as pd
 
-from mean_reversion_weights import CONFIG
+from mean_reversion_evidence import residual_diagnostics
+from mean_reversion_weights import CONFIG, weighted_fit
 
 HORIZONS = (
     ("1M", 21, "1 Month"),
@@ -276,5 +277,86 @@ def render_backtest_readout_html(result, heading):
         f'<div class="bt-readout-summary">{summary}</div>'
         f'<table class="bt-table"><thead><tr><th>Holding period</th>{headers}</tr></thead>'
         f"<tbody>{''.join(body)}</tbody></table>"
+        "</section>"
+    )
+
+
+def compute_adf_pvalue(history):
+    """Return the ADF p-value for this history using the app's existing residual diagnostics."""
+    if not history or len(history.get("dates", [])) < 2:
+        return None
+    try:
+        fit = weighted_fit(history)
+        diag = residual_diagnostics(fit["residual"], float(fit["t"][-1]))
+        return diag.get("adf_pvalue")
+    except Exception:
+        return None
+
+
+def compute_reversion_adjusted_returns(result, adf_pvalue):
+    """Compute reversion-adjusted expected returns per horizon."""
+    valid_p = adf_pvalue is not None and isfinite(float(adf_pvalue))
+    strength = (
+        max(0.0, min(1.0, 1.0 - float(adf_pvalue) / 0.5))
+        if valid_p else None
+    )
+    rows = []
+    for h in (result or {}).get("horizons") or []:
+        n = int(h.get("episodes") or 0)
+        baseline = h.get("baseline_median")
+        dip = h.get("median")
+        if (
+            strength is None
+            or n <= 0
+            or baseline is None or not isfinite(baseline)
+            or dip is None or not isfinite(dip)
+        ):
+            adjusted = None
+        else:
+            weight = strength * n / (n + 5.0)
+            adjusted = float(baseline) + weight * (float(dip) - float(baseline))
+        rows.append({
+            "short_label": h["short_label"],
+            "long_label": h["long_label"],
+            "episodes": n,
+            "adjusted": adjusted,
+        })
+    return {
+        "adf_pvalue": float(adf_pvalue) if valid_p else None,
+        "reversion_strength": strength,
+        "horizons": rows,
+    }
+
+
+def render_reversion_adjusted_html(result, adf_pvalue):
+    """Render the Reversion-Adjusted Expected Return table matching .bt-table styling."""
+    if not isinstance(result, dict) or not result.get("episode_count"):
+        return ""
+    calc = compute_reversion_adjusted_returns(result, adf_pvalue)
+    horizons = calc["horizons"]
+    if not horizons:
+        return ""
+    if calc["reversion_strength"] is not None and calc["adf_pvalue"] is not None:
+        meta = (
+            f"Reversion strength: {calc['reversion_strength']:.2f} "
+            f"(from ADF p = {calc['adf_pvalue']:.3f})"
+        )
+    else:
+        meta = "Reversion strength: — (ADF p unavailable)"
+    headers = "".join(f"<th>{escape(h['long_label'])}</th>" for h in horizons)
+    cells = "".join(
+        f"<td>{escape('—' if h['episodes'] == 0 else _fmt_signed_pct(h['adjusted']))}</td>"
+        for h in horizons
+    )
+    return (
+        "<style>"
+        ".bt-adj-box{margin:0.55rem 0 0.85rem;}"
+        ".bt-adj-meta{font-size:0.84rem;color:#64748b;margin:0 0 0.35rem;}"
+        "</style>"
+        '<section class="bt-adj-box">'
+        '<div class="bt-readout-heading">Reversion-Adjusted Expected Return</div>'
+        f'<div class="bt-adj-meta">{escape(meta)}</div>'
+        f'<table class="bt-table"><thead><tr><th>Holding period</th>{headers}</tr></thead>'
+        f'<tbody><tr class="bt-median"><th>Adjusted expected return</th>{cells}</tr></tbody></table>'
         "</section>"
     )

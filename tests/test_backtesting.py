@@ -1,7 +1,13 @@
 import numpy as np
 import pandas as pd
 
-from backtesting_engine import backtest_oversold_level, render_backtest_readout_html, walk_forward_pct_deviations
+from backtesting_engine import (
+    backtest_oversold_level,
+    compute_reversion_adjusted_returns,
+    render_backtest_readout_html,
+    render_reversion_adjusted_html,
+    walk_forward_pct_deviations,
+)
 from mean_reversion_weights import weighted_fit
 
 
@@ -80,3 +86,42 @@ render_backtesting_workspace()
     assert not app.exception, app.exception
     updated_html = "\n".join(m.value for m in app.markdown)
     assert "at least 30.0% below its mean" in updated_html
+    assert updated_html.count("Reversion-Adjusted Expected Return") >= 1
+    assert "Adjusted expected return" in updated_html
+    assert "Reversion strength:" in updated_html
+
+
+def test_reversion_adjusted_formula_and_zero_episode_dash():
+    mock_result = {
+        "episode_count": 5,
+        "horizons": [
+            {"short_label": "1M", "long_label": "1 Month", "episodes": 5, "median": 0.20, "baseline_median": 0.04},
+            {"short_label": "6M", "long_label": "6 Months", "episodes": 0, "median": None, "baseline_median": 0.12},
+            {"short_label": "1Y", "long_label": "1 Year", "episodes": 10, "median": 0.80, "baseline_median": 0.20},
+            {"short_label": "3Y", "long_label": "3 Years", "episodes": 3, "median": 1.50, "baseline_median": 0.60},
+            {"short_label": "5Y", "long_label": "5 Years", "episodes": 0, "median": None, "baseline_median": 1.10},
+            {"short_label": "10Y", "long_label": "10 Years", "episodes": 0, "median": None, "baseline_median": 2.50},
+        ],
+    }
+    # ADF p = 0.10 -> S = 1 - 0.10/0.5 = 0.80
+    calc = compute_reversion_adjusted_returns(mock_result, 0.10)
+    assert abs(calc["reversion_strength"] - 0.80) < 1e-12
+    # 1M: W = 0.80 * 5 / 10 = 0.40 -> 0.04 + 0.40 * (0.20 - 0.04) = 0.104
+    assert abs(calc["horizons"][0]["adjusted"] - 0.104) < 1e-12
+    # 6M: n = 0 -> None
+    assert calc["horizons"][1]["adjusted"] is None
+    # 1Y: W = 0.80 * 10 / 15 = 0.533333... -> 0.20 + (8/15) * 0.60 = 0.52
+    assert abs(calc["horizons"][2]["adjusted"] - 0.52) < 1e-12
+
+    # Clamp S at 0 when ADF p >= 0.50
+    calc_zero = compute_reversion_adjusted_returns(mock_result, 0.75)
+    assert calc_zero["reversion_strength"] == 0.0
+    assert abs(calc_zero["horizons"][0]["adjusted"] - 0.04) < 1e-12
+
+    html = render_reversion_adjusted_html(mock_result, 0.10)
+    assert "Reversion-Adjusted Expected Return" in html
+    assert "Reversion strength: 0.80 (from ADF p = 0.100)" in html
+    assert "Adjusted expected return" in html
+    assert "+10.4%" in html
+    assert "+52.0%" in html
+    assert "<td>—</td>" in html
