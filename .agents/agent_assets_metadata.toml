@@ -1006,3 +1006,17 @@ mtime_ms = 1797268927980
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/bd3f031f-9bee-43c2-b6ce-0fe39e725a33/06a1324e-2a5f-4257-a614-e09080c3c196"
 storage_version_token = "1797268988255752"
 content_type = "image/png"
+
+[[outputs]]
+id = "s0YH0kWxreRlRBkArBts-"
+uri = "file://generated-artifacts/compare-backtests-tiktok/Compare-Backtests-TikTok-50s.mp4"
+type = "video"
+title = "5 · Compare Backtests — 50s TikTok Video"
+description = "50-second vertical 1080x1920 animated TikTok video showcasing Page 5 (Compare Backtests) with live SOXL vs BTC side-by-side metrics, relaxed British male narration, synchronized captions, no background music, and https://meanreversion.xyz/ prominently displayed throughout."
+logical_id = "be0a7715-3605-48aa-9787-7a556bf4f22b"
+content_hash = "sha256:2444f9b8988d916dde73322f8e64f731465a7a7fdb039ce1d21f03c7b67123f5"
+size = 1850902
+mtime_ms = 1797271122420
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/be0a7715-3605-48aa-9787-7a556bf4f22b/1089407c-661a-4d0d-9607-26aadb0c70c8"
+storage_version_token = "1797271137668505"
+content_type = "video/mp4"
