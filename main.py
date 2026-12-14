@@ -8,7 +8,7 @@ from ticker_access import resume_ticker_purchase
 from visitor_counter import render_visitor_counter
 
 
-st.set_page_config(page_title="Mean Reversion", layout="wide")
+st.set_page_config(page_title="Mean Reversion", page_icon="static/favicon.png", layout="wide")
 apply_clean_presentation()
 
 with st.container(key="public_visitor_corner"):

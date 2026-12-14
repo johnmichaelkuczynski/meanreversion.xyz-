@@ -31,6 +31,10 @@ def render_index(template: str, *, production: bool) -> str:
         r'<meta\b(?=[^>]*\bname=["\']google-site-verification["\'])[^>]*>',
         "", template, flags=re.I,
     )
+    template = re.sub(
+        r'<link\b(?=[^>]*\brel=["\'](?:shortcut\s+)?icon["\'])[^>]*>',
+        "", template, flags=re.I,
+    )
     template, count = re.subn(
         r"<title>.*?</title>", f"<title>{html.escape(TITLE)}</title>",
         template, flags=re.S | re.I,
@@ -39,6 +43,9 @@ def render_index(template: str, *, production: bool) -> str:
         raise RuntimeError("Streamlit HTML changed; review SEO shell compatibility.")
     robots = "index, follow" if production else "noindex, nofollow"
     metadata = f"""
+    <link rel="icon" type="image/png" href="/favicon.png?v=2">
+    <link rel="shortcut icon" href="/favicon.ico?v=2">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
     <meta name="description" content="{html.escape(DESCRIPTION, quote=True)}">
     <meta name="robots" content="{robots}">
     <meta name="google-site-verification" content="{VERIFICATION}">

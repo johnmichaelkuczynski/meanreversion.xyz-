@@ -248,7 +248,9 @@ async def run(port):
     from schwab_auth import Connect, Callback, Status
     from stock_chart_api import StockHistory
     from mean_reversion_chart_assets import PlotlyRuntime
+    static_root = str(Path(__file__).with_name("static").resolve())
     application = tornado.web.Application([
+        (r"/(favicon\.ico|favicon\.png|apple-touch-icon\.png)", tornado.web.StaticFileHandler, {"path": static_root}),
         (r"/static/(.*)", FrameworkAsset, {"path": framework_asset_root()}),
         (r"/api/mean-reversion/plotly\.js", PlotlyRuntime),
         (r"/api/chart/stock", StockHistory),

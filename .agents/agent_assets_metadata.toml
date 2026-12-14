@@ -992,3 +992,17 @@ mtime_ms = 1797029642901
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/daeec857-e404-40f5-9bf1-5f35667ede9f/c537edd0-82b1-4e1b-b976-21653c79ff41"
 storage_version_token = "1797029684204621"
 content_type = "video/mp4"
+
+[[outputs]]
+id = "3h92TLGa8JikBm0Q33dyK"
+uri = "file://static/favicon.png"
+type = "image"
+title = "Diamond-Encrusted Dollar Sign Favicon"
+description = "New 256x256 bright diamond-encrusted dollar sign favicon wired into /favicon.ico, /favicon.png, /apple-touch-icon.png, and Streamlit page_icon."
+logical_id = "bd3f031f-9bee-43c2-b6ce-0fe39e725a33"
+content_hash = "sha256:0e665542c56dccc0ce994776e753fa5a26eaa85bba832bfc3458f12b9cbcf487"
+size = 80271
+mtime_ms = 1797268927980
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b0d92c61-69e9-4427-b00c-62f99328260c/bd3f031f-9bee-43c2-b6ce-0fe39e725a33/06a1324e-2a5f-4257-a614-e09080c3c196"
+storage_version_token = "1797268988255752"
+content_type = "image/png"
