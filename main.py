@@ -28,14 +28,19 @@ if st.query_params.get("checkout") in {"success", "cancelled"}:
 from mean_reversion_workspace import render_mean_reversion_workspace
 from backtesting_workspace import render_backtesting_workspace
 from compare_backtests_workspace import render_compare_backtests_workspace
+from top10_workspace import render_top10_workspace
+
+_backtesting_page = st.Page(render_backtesting_workspace, title="4 · Backtesting", url_path="backtesting")
+st.session_state["_nav_page_backtesting"] = _backtesting_page
 
 page = st.navigation(
     [
         st.Page(render_mean_reversion_workspace, title="1 · Mean Reversion", default=True),
         st.Page("app.py", title="2 · SOXL", url_path="soxl"),
         st.Page("tqqq.py", title="3 · TQQQ", url_path="tqqq"),
-        st.Page(render_backtesting_workspace, title="4 · Backtesting", url_path="backtesting"),
+        _backtesting_page,
         st.Page(render_compare_backtests_workspace, title="5 · Compare Backtests", url_path="compare-backtests"),
+        st.Page(render_top10_workspace, title="Top 10", url_path="top-10"),
     ],
     position="top",
 )
