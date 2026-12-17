@@ -5,6 +5,7 @@ from html import escape
 import json
 import math
 
+import numpy as np
 import plotly.graph_objects as go
 from plotly.utils import PlotlyJSONEncoder
 import streamlit as st
@@ -47,6 +48,8 @@ _PAIR_ACTIVE = "cb_compare_active_pair"
 _PAIR_ERROR = "cb_compare_error"
 _PAIR_LOCKED = "cb_compare_locked_ticker"
 _COLORS = {kind: color for kind, _, color in CHANNELS}
+
+RISK_FREE = 0.04
 
 _VERDICT_RANK = {
     "WINNER": 5,
@@ -426,6 +429,17 @@ def _future_control_payload(primary, comparisons, show_lines):
     return future_figure, controls
 
 
+def _annualized_log_volatility(history):
+    """Annualized volatility of daily log returns over full available history."""
+    prices = np.asarray((history or {}).get("prices") or [], dtype=float)
+    prices = prices[np.isfinite(prices) & (prices > 0)]
+    if len(prices) < 3:
+        return None
+    log_returns = np.diff(np.log(prices))
+    vol = float(np.std(log_returns, ddof=1) * math.sqrt(252.0))
+    return vol if (math.isfinite(vol) and vol > 0) else None
+
+
 def build_ticker_comparison_snapshot(history):
     """Collect existing evidence, channel, backtest, and reversion-adjusted outputs for one ticker."""
     last = date.fromisoformat(history["dates"][-1])
@@ -453,6 +467,7 @@ def build_ticker_comparison_snapshot(history):
         "is_oversold": is_oversold,
         "backtest": backtest,
         "adjusted": adjusted,
+        "volatility_ann": _annualized_log_volatility(history),
     }
 
 
@@ -586,6 +601,39 @@ def render_compare_backtests_table_html(snap_a, snap_b):
         ta, va = _bt_text_and_val(snap_a, adj_a, short_label, "adjusted", _fmt_signed_pct)
         tb, vb = _bt_text_and_val(snap_b, adj_b, short_label, "adjusted", _fmt_signed_pct)
         rows.append(_row_pair(f"Adjusted expected return {short_label}", ta, va, tb, vb, higher_is_better=True))
+
+    # 15. Volatility (ann.) — shown even when not oversold; lower is better
+    vol_a = snap_a.get("volatility_ann")
+    vol_b = snap_b.get("volatility_ann")
+    vol_a_val = float(vol_a) if (_is_finite_num(vol_a) and float(vol_a) > 0) else None
+    vol_b_val = float(vol_b) if (_is_finite_num(vol_b) and float(vol_b) > 0) else None
+    rows.append(_row_pair(
+        "Volatility (ann.)",
+        f"{vol_a_val * 100:.1f}%" if vol_a_val is not None else "—", vol_a_val,
+        f"{vol_b_val * 100:.1f}%" if vol_b_val is not None else "—", vol_b_val,
+        higher_is_better=False,
+    ))
+
+    # 16-17. Sharpe (1Y) and Kelly fraction — "—" if not oversold or missing adjusted 1Y / vol
+    adj1_a = (adj_a.get("1Y") or {}).get("adjusted") if snap_a.get("is_oversold") else None
+    adj1_b = (adj_b.get("1Y") or {}).get("adjusted") if snap_b.get("is_oversold") else None
+    sharpe_a = (float(adj1_a) - RISK_FREE) / vol_a_val if (_is_finite_num(adj1_a) and vol_a_val) else None
+    sharpe_b = (float(adj1_b) - RISK_FREE) / vol_b_val if (_is_finite_num(adj1_b) and vol_b_val) else None
+    rows.append(_row_pair(
+        "Sharpe (1Y)",
+        f"{sharpe_a:.2f}" if sharpe_a is not None else "—", sharpe_a,
+        f"{sharpe_b:.2f}" if sharpe_b is not None else "—", sharpe_b,
+        higher_is_better=True,
+    ))
+
+    kelly_a = (float(adj1_a) - RISK_FREE) / (vol_a_val ** 2) if (_is_finite_num(adj1_a) and vol_a_val) else None
+    kelly_b = (float(adj1_b) - RISK_FREE) / (vol_b_val ** 2) if (_is_finite_num(adj1_b) and vol_b_val) else None
+    rows.append(_row_pair(
+        "Kelly fraction",
+        f"{kelly_a * 100:.1f}%" if kelly_a is not None else "—", kelly_a,
+        f"{kelly_b * 100:.1f}%" if kelly_b is not None else "—", kelly_b,
+        higher_is_better=True,
+    ))
 
     return (
         "<style>"
