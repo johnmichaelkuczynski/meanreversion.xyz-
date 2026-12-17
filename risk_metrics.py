@@ -21,7 +21,27 @@ def annualized_log_volatility(prices) -> float | None:
     return vol if (math.isfinite(vol) and vol > 0) else None
 
 
-def compute_risk_metrics(prices, adjusted_1y: float | None) -> dict:
+def is_non_reverting(verdict: str | None = None, adf_pvalue: float | None = None) -> bool:
+    """Return True when verdict is TRENDING, NOT MEAN-REVERTING or ADF p >= 0.05."""
+    if str(verdict or "").strip().upper() == "TRENDING, NOT MEAN-REVERTING":
+        return True
+    if (
+        adf_pvalue is not None
+        and isinstance(adf_pvalue, (int, float))
+        and math.isfinite(float(adf_pvalue))
+        and float(adf_pvalue) >= 0.05
+    ):
+        return True
+    return False
+
+
+def compute_risk_metrics(
+    prices,
+    adjusted_1y: float | None,
+    *,
+    verdict: str | None = None,
+    adf_pvalue: float | None = None,
+) -> dict:
     """Compute Volatility (ann.), Sharpe (1Y), and Kelly fraction."""
     vol = annualized_log_volatility(prices)
     valid_adj = (
@@ -29,7 +49,7 @@ def compute_risk_metrics(prices, adjusted_1y: float | None) -> dict:
         and isinstance(adjusted_1y, (int, float))
         and math.isfinite(float(adjusted_1y))
     )
-    if vol is not None and valid_adj:
+    if vol is not None and valid_adj and not is_non_reverting(verdict=verdict, adf_pvalue=adf_pvalue):
         excess = float(adjusted_1y) - RISK_FREE
         sharpe = excess / vol
         kelly = excess / (vol ** 2)
@@ -95,6 +115,7 @@ def compute_history_risk_metrics(
     history: dict,
     model: dict | None = None,
     adf_pvalue: float | None = None,
+    verdict: str | None = None,
 ) -> dict:
     """Compute Volatility (ann.), Sharpe (1Y), and Kelly fraction for a ticker's history.
 
@@ -104,7 +125,7 @@ def compute_history_risk_metrics(
     prices = (history or {}).get("prices") or []
     dates = (history or {}).get("dates") or []
     if len(prices) < 3 or len(dates) != len(prices):
-        return compute_risk_metrics(prices, None)
+        return compute_risk_metrics(prices, None, verdict=verdict, adf_pvalue=adf_pvalue)
 
     from backtesting_engine import (
         backtest_oversold_level,
@@ -118,6 +139,7 @@ def compute_history_risk_metrics(
     ch = model if (isinstance(model, dict) and model.get("has_mean")) else fit_channel(history, end_date=last.isoformat())
     _, current_gap, _ = chart_position(history, ch, last)
     adj_1y = None
+    p_val = adf_pvalue
     if current_gap is not None and math.isfinite(float(current_gap)) and float(current_gap) < 0.0:
         oversold_pct = round(abs(float(current_gap)), 1)
         if oversold_pct > 0.0:
@@ -128,4 +150,4 @@ def compute_history_risk_metrics(
                 h1y = next((h for h in adj.get("horizons") or [] if h["short_label"] == "1Y"), None)
                 if h1y is not None:
                     adj_1y = h1y.get("adjusted")
-    return compute_risk_metrics(prices, adj_1y)
+    return compute_risk_metrics(prices, adj_1y, verdict=verdict, adf_pvalue=p_val)

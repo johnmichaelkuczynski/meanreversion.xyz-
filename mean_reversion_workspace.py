@@ -490,8 +490,8 @@ def _cached_reversion_evidence(primary):
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _cached_risk_metrics(primary, adf_pvalue):
-    return compute_history_risk_metrics(primary, adf_pvalue=adf_pvalue)
+def _cached_risk_metrics(primary, adf_pvalue, verdict):
+    return compute_history_risk_metrics(primary, adf_pvalue=adf_pvalue, verdict=verdict)
 
 
 def _winner_reading(primary):
@@ -665,9 +665,11 @@ def render_mean_reversion_workspace():
             primary, _cached_company_name(primary["symbol"]), reading[0], reading[1],
             channel=model,
         )
-        _ev_adf_p = (reading[0] or {}).get("mean_reversion_evidence", {}).get("adf_pvalue")
+        _ev = (reading[0] or {}).get("mean_reversion_evidence") or {}
         st.markdown(
-            render_risk_metrics_table_html(_cached_risk_metrics(primary, _ev_adf_p)),
+            render_risk_metrics_table_html(
+                _cached_risk_metrics(primary, _ev.get("adf_pvalue"), _ev.get("verdict"))
+            ),
             unsafe_allow_html=True,
         )
         projection_date, projection_shortcut, projection_restore = st.columns(

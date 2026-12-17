@@ -354,7 +354,7 @@ def render_reversion_adjusted_html(result, adf_pvalue, prices=None):
         h1y = next((h for h in horizons if h["short_label"] == "1Y"), None)
         adj_1y = h1y["adjusted"] if (h1y and h1y["episodes"] > 0) else None
         risk_rows = render_risk_metrics_rows_html(
-            compute_risk_metrics(prices, adj_1y),
+            compute_risk_metrics(prices, adj_1y, adf_pvalue=adf_pvalue),
             colspan=len(horizons),
         )
     return (

@@ -30,6 +30,7 @@ from risk_metrics import (
     format_kelly,
     format_sharpe,
     format_volatility,
+    is_non_reverting,
     render_risk_metrics_table_html,
 )
 from stock_chart_api import load_stock_history, load_stock_name, normalize_stock_symbol
@@ -615,11 +616,13 @@ def render_compare_backtests_table_html(snap_a, snap_b):
         higher_is_better=False,
     ))
 
-    # 16-17. Sharpe (1Y) and Kelly fraction — "—" if not oversold or missing adjusted 1Y / vol
+    # 16-17. Sharpe (1Y) and Kelly fraction — "—" if not oversold, non-reverting (ADF p >= 0.05), or missing data
     adj1_a = (adj_a.get("1Y") or {}).get("adjusted") if snap_a.get("is_oversold") else None
     adj1_b = (adj_b.get("1Y") or {}).get("adjusted") if snap_b.get("is_oversold") else None
-    sharpe_a = (float(adj1_a) - RISK_FREE) / vol_a_val if (_is_finite_num(adj1_a) and vol_a_val) else None
-    sharpe_b = (float(adj1_b) - RISK_FREE) / vol_b_val if (_is_finite_num(adj1_b) and vol_b_val) else None
+    non_rev_a = is_non_reverting(verdict=snap_a.get("verdict"), adf_pvalue=snap_a.get("adf_pvalue"))
+    non_rev_b = is_non_reverting(verdict=snap_b.get("verdict"), adf_pvalue=snap_b.get("adf_pvalue"))
+    sharpe_a = (float(adj1_a) - RISK_FREE) / vol_a_val if (_is_finite_num(adj1_a) and vol_a_val and not non_rev_a) else None
+    sharpe_b = (float(adj1_b) - RISK_FREE) / vol_b_val if (_is_finite_num(adj1_b) and vol_b_val and not non_rev_b) else None
     rows.append(_row_pair(
         "Sharpe (1Y)",
         format_sharpe(sharpe_a), sharpe_a,
@@ -627,8 +630,8 @@ def render_compare_backtests_table_html(snap_a, snap_b):
         higher_is_better=True,
     ))
 
-    kelly_a = (float(adj1_a) - RISK_FREE) / (vol_a_val ** 2) if (_is_finite_num(adj1_a) and vol_a_val) else None
-    kelly_b = (float(adj1_b) - RISK_FREE) / (vol_b_val ** 2) if (_is_finite_num(adj1_b) and vol_b_val) else None
+    kelly_a = (float(adj1_a) - RISK_FREE) / (vol_a_val ** 2) if (_is_finite_num(adj1_a) and vol_a_val and not non_rev_a) else None
+    kelly_b = (float(adj1_b) - RISK_FREE) / (vol_b_val ** 2) if (_is_finite_num(adj1_b) and vol_b_val and not non_rev_b) else None
     rows.append(_row_pair(
         "Kelly fraction",
         format_kelly(kelly_a), kelly_a,

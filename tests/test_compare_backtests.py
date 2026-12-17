@@ -76,6 +76,13 @@ def test_compare_table_bolds_better_values_and_handles_not_oversold():
     assert "<td>0.76</td><td>—</td>" in html
     assert "<td>95.3%</td><td>—</td>" in html
 
+    # Oversold ticker with TRENDING, NOT MEAN-REVERTING (ADF p >= 0.05) still shows Volatility, "—" for Sharpe & Kelly
+    snap_btc = _sample_snapshot("BTC", is_oversold=True, slope=55.0, gap=-70.0, hl=800.0, adf_p=0.636, verdict="TRENDING, NOT MEAN-REVERTING", vol=0.55)
+    html2 = render_compare_backtests_table_html(snap_a, snap_btc)
+    assert "<strong>55.0%</strong>" in html2
+    assert "<td>0.76</td><td>—</td>" in html2
+    assert "<td>95.3%</td><td>—</td>" in html2
+
 
 def test_compare_backtests_page_renders_and_compares_soxl_and_btc():
     from streamlit.testing.v1 import AppTest

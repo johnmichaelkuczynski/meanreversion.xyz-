@@ -64,13 +64,19 @@ def evaluate_ticker_for_top10(symbol: str, known_name: str = "", today: date | N
         except Exception:
             name = symbol
 
-    risk = compute_risk_metrics(history["prices"], float(adj_1y))
+    verdict_str = str(evidence.get("verdict") or "—")
+    risk = compute_risk_metrics(
+        history["prices"],
+        float(adj_1y),
+        verdict=verdict_str,
+        adf_pvalue=adf_pvalue,
+    )
 
     return {
         "ticker": symbol,
         "name": name,
         "pct_below_mean": oversold_pct,
-        "verdict": str(evidence.get("verdict") or "—"),
+        "verdict": verdict_str,
         "adjusted_1y": float(adj_1y),
         "adjusted_3y": float(adj_3y) if (adj_3y is not None and math.isfinite(float(adj_3y))) else None,
         "volatility_ann": risk["volatility_ann"],
