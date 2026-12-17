@@ -7,6 +7,7 @@ import pandas as pd
 
 from mean_reversion_evidence import residual_diagnostics
 from mean_reversion_weights import CONFIG, weighted_fit
+from risk_metrics import compute_risk_metrics, render_risk_metrics_rows_html
 
 HORIZONS = (
     ("1M", 21, "1 Month"),
@@ -328,7 +329,7 @@ def compute_reversion_adjusted_returns(result, adf_pvalue):
     }
 
 
-def render_reversion_adjusted_html(result, adf_pvalue):
+def render_reversion_adjusted_html(result, adf_pvalue, prices=None):
     """Render the Reversion-Adjusted Expected Return table matching .bt-table styling."""
     if not isinstance(result, dict) or not result.get("episode_count"):
         return ""
@@ -348,6 +349,14 @@ def render_reversion_adjusted_html(result, adf_pvalue):
         f"<td>{escape('—' if h['episodes'] == 0 else _fmt_signed_pct(h['adjusted']))}</td>"
         for h in horizons
     )
+    risk_rows = ""
+    if prices is not None:
+        h1y = next((h for h in horizons if h["short_label"] == "1Y"), None)
+        adj_1y = h1y["adjusted"] if (h1y and h1y["episodes"] > 0) else None
+        risk_rows = render_risk_metrics_rows_html(
+            compute_risk_metrics(prices, adj_1y),
+            colspan=len(horizons),
+        )
     return (
         "<style>"
         ".bt-adj-box{margin:0.55rem 0 0.85rem;}"
@@ -357,6 +366,6 @@ def render_reversion_adjusted_html(result, adf_pvalue):
         '<div class="bt-readout-heading">Reversion-Adjusted Expected Return</div>'
         f'<div class="bt-adj-meta">{escape(meta)}</div>'
         f'<table class="bt-table"><thead><tr><th>Holding period</th>{headers}</tr></thead>'
-        f'<tbody><tr class="bt-median"><th>Adjusted expected return</th>{cells}</tr></tbody></table>'
+        f'<tbody><tr class="bt-median"><th>Adjusted expected return</th>{cells}</tr>{risk_rows}</tbody></table>'
         "</section>"
     )

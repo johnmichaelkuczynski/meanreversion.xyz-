@@ -5,6 +5,7 @@ from datetime import date
 import streamlit as st
 
 from backtesting_engine import _fmt_signed_pct
+from risk_metrics import format_kelly, format_sharpe, format_volatility
 from stock_chart_api import load_stock_history
 from ticker_access import has_full_access, render_ticker_unlock
 from top10_store import load_top10_snapshot
@@ -65,8 +66,11 @@ def render_top10_workspace():
     run_date = str(snapshot.get("run_date") or "—")
     st.markdown(f'<div class="t10-updated">Updated: {run_date}</div>', unsafe_allow_html=True)
 
-    col_widths = [0.55, 1.0, 2.35, 1.25, 2.15, 1.3, 1.3]
-    headers = ["#", "Ticker", "Name", "% Below Mean", "Verdict", "Adjusted 1Y", "Adjusted 3Y"]
+    col_widths = [0.45, 0.95, 2.0, 1.05, 1.8, 1.05, 1.05, 1.05, 0.95, 1.05]
+    headers = [
+        "#", "Ticker", "Name", "% Below Mean", "Verdict",
+        "Adjusted 1Y", "Adjusted 3Y", "Volatility (ann.)", "Sharpe (1Y)", "Kelly fraction",
+    ]
     hdr_cols = st.columns(col_widths)
     for col, title in zip(hdr_cols, headers):
         col.markdown(f'<div class="t10-hdr">{title}</div>', unsafe_allow_html=True)
@@ -79,6 +83,9 @@ def render_top10_workspace():
         verdict = str(item.get("verdict") or "—")
         adj_1y = _fmt_signed_pct(item.get("adjusted_1y"))
         adj_3y = _fmt_signed_pct(item.get("adjusted_3y"))
+        vol_txt = format_volatility(item.get("volatility_ann"))
+        sharpe_txt = format_sharpe(item.get("sharpe_1y"))
+        kelly_txt = format_kelly(item.get("kelly_fraction"))
 
         cols = st.columns(col_widths, vertical_alignment="center")
         cols[0].markdown(f'<div class="t10-cell"><strong>{idx}</strong></div>', unsafe_allow_html=True)
@@ -89,3 +96,6 @@ def render_top10_workspace():
         cols[4].markdown(f'<div class="t10-cell">{verdict}</div>', unsafe_allow_html=True)
         cols[5].markdown(f'<div class="t10-cell t10-bold">{adj_1y}</div>', unsafe_allow_html=True)
         cols[6].markdown(f'<div class="t10-cell">{adj_3y}</div>', unsafe_allow_html=True)
+        cols[7].markdown(f'<div class="t10-cell">{vol_txt}</div>', unsafe_allow_html=True)
+        cols[8].markdown(f'<div class="t10-cell">{sharpe_txt}</div>', unsafe_allow_html=True)
+        cols[9].markdown(f'<div class="t10-cell">{kelly_txt}</div>', unsafe_allow_html=True)

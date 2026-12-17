@@ -265,6 +265,27 @@ else:
 from period_return_strip import render_period_return_strip
 render_period_return_strip(data)
 
+from risk_metrics import compute_history_risk_metrics, render_risk_metrics_table_html
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_page_risk_metrics(dates_tuple, prices_tuple):
+    return compute_history_risk_metrics({
+        "symbol": "SOXL",
+        "dates": list(dates_tuple),
+        "prices": list(prices_tuple),
+    })
+
+
+_close_series = data["Close"].dropna()
+if len(_close_series) >= 3:
+    _rm_dates = tuple(idx.strftime("%Y-%m-%d") for idx in _close_series.index)
+    _rm_prices = tuple(float(v) for v in _close_series.to_numpy())
+    st.markdown(
+        render_risk_metrics_table_html(_cached_page_risk_metrics(_rm_dates, _rm_prices)),
+        unsafe_allow_html=True,
+    )
+
 tab_chart, tab_vol, tab_call_rr, tab_disloc, tab_strategy, tab_backtest, tab_area, tab_diag, tab_options = st.tabs(["📊 Chart & Probabilities", "🌊 Vol Surface", "Call Risk/Reward", "⚖️ SOXL-QQQ Dislocation", "🎯 Strategy Builder", "🔬 Backtest", "Area Research", "🩺 Diagnostic", "Options Projection"], on_change="rerun", key="main_tabs")
 
 with tab_options:

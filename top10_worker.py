@@ -14,6 +14,7 @@ from db import database_url, get_conn
 from mean_reversion_channels import fit_channel
 from mean_reversion_evidence import analyze_evidence
 from mean_reversion_readout import chart_position
+from risk_metrics import compute_risk_metrics
 from stock_chart_api import load_stock_name
 from top10_store import (
     load_incremental_history,
@@ -63,6 +64,8 @@ def evaluate_ticker_for_top10(symbol: str, known_name: str = "", today: date | N
         except Exception:
             name = symbol
 
+    risk = compute_risk_metrics(history["prices"], float(adj_1y))
+
     return {
         "ticker": symbol,
         "name": name,
@@ -70,6 +73,9 @@ def evaluate_ticker_for_top10(symbol: str, known_name: str = "", today: date | N
         "verdict": str(evidence.get("verdict") or "—"),
         "adjusted_1y": float(adj_1y),
         "adjusted_3y": float(adj_3y) if (adj_3y is not None and math.isfinite(float(adj_3y))) else None,
+        "volatility_ann": risk["volatility_ann"],
+        "sharpe_1y": risk["sharpe_1y"],
+        "kelly_fraction": risk["kelly_fraction"],
     }
 
 

@@ -23,6 +23,15 @@ from mean_reversion_channels import CHANNELS, channel_readout, fit_channel, hit_
 from mean_reversion_chart import render_channel_chart
 from mean_reversion_evidence import analyze_evidence
 from mean_reversion_readout import _current_quote, chart_position, headline_day_change, headline_price
+from risk_metrics import (
+    RISK_FREE,
+    annualized_log_volatility,
+    compute_risk_metrics,
+    format_kelly,
+    format_sharpe,
+    format_volatility,
+    render_risk_metrics_table_html,
+)
 from stock_chart_api import load_stock_history, load_stock_name, normalize_stock_symbol
 from stock_ticker_lookup import render_ticker_lookup
 from ticker_access import can_analyze_ticker, render_ticker_unlock
@@ -48,8 +57,6 @@ _PAIR_ACTIVE = "cb_compare_active_pair"
 _PAIR_ERROR = "cb_compare_error"
 _PAIR_LOCKED = "cb_compare_locked_ticker"
 _COLORS = {kind: color for kind, _, color in CHANNELS}
-
-RISK_FREE = 0.04
 
 _VERDICT_RANK = {
     "WINNER": 5,
@@ -431,13 +438,7 @@ def _future_control_payload(primary, comparisons, show_lines):
 
 def _annualized_log_volatility(history):
     """Annualized volatility of daily log returns over full available history."""
-    prices = np.asarray((history or {}).get("prices") or [], dtype=float)
-    prices = prices[np.isfinite(prices) & (prices > 0)]
-    if len(prices) < 3:
-        return None
-    log_returns = np.diff(np.log(prices))
-    vol = float(np.std(log_returns, ddof=1) * math.sqrt(252.0))
-    return vol if (math.isfinite(vol) and vol > 0) else None
+    return annualized_log_volatility((history or {}).get("prices") or [])
 
 
 def build_ticker_comparison_snapshot(history):
@@ -609,8 +610,8 @@ def render_compare_backtests_table_html(snap_a, snap_b):
     vol_b_val = float(vol_b) if (_is_finite_num(vol_b) and float(vol_b) > 0) else None
     rows.append(_row_pair(
         "Volatility (ann.)",
-        f"{vol_a_val * 100:.1f}%" if vol_a_val is not None else "—", vol_a_val,
-        f"{vol_b_val * 100:.1f}%" if vol_b_val is not None else "—", vol_b_val,
+        format_volatility(vol_a_val), vol_a_val,
+        format_volatility(vol_b_val), vol_b_val,
         higher_is_better=False,
     ))
 
@@ -621,8 +622,8 @@ def render_compare_backtests_table_html(snap_a, snap_b):
     sharpe_b = (float(adj1_b) - RISK_FREE) / vol_b_val if (_is_finite_num(adj1_b) and vol_b_val) else None
     rows.append(_row_pair(
         "Sharpe (1Y)",
-        f"{sharpe_a:.2f}" if sharpe_a is not None else "—", sharpe_a,
-        f"{sharpe_b:.2f}" if sharpe_b is not None else "—", sharpe_b,
+        format_sharpe(sharpe_a), sharpe_a,
+        format_sharpe(sharpe_b), sharpe_b,
         higher_is_better=True,
     ))
 
@@ -630,8 +631,8 @@ def render_compare_backtests_table_html(snap_a, snap_b):
     kelly_b = (float(adj1_b) - RISK_FREE) / (vol_b_val ** 2) if (_is_finite_num(adj1_b) and vol_b_val) else None
     rows.append(_row_pair(
         "Kelly fraction",
-        f"{kelly_a * 100:.1f}%" if kelly_a is not None else "—", kelly_a,
-        f"{kelly_b * 100:.1f}%" if kelly_b is not None else "—", kelly_b,
+        format_kelly(kelly_a), kelly_a,
+        format_kelly(kelly_b), kelly_b,
         higher_is_better=True,
     ))
 
@@ -813,9 +814,14 @@ def render_compare_backtests_workspace():
                 ),
                 unsafe_allow_html=True,
             )
-            adj_top_html = render_reversion_adjusted_html(top_result, adf_pvalue)
+            adj_top_html = render_reversion_adjusted_html(top_result, adf_pvalue, prices=primary["prices"])
             if adj_top_html:
                 st.markdown(adj_top_html, unsafe_allow_html=True)
+            else:
+                st.markdown(
+                    render_risk_metrics_table_html(compute_risk_metrics(primary["prices"], None)),
+                    unsafe_allow_html=True,
+                )
             if top_result.get("episodes"):
                 with st.expander(f"Inspect the {top_result['episode_count']} historical buy episodes (≥ {oversold_now:.1f}% below mean)"):
                     st.dataframe(top_result["episodes"], hide_index=True, use_container_width=True)
@@ -823,6 +829,10 @@ def render_compare_backtests_workspace():
             st.caption(
                 f"{primary['symbol']} is currently above its mean trendline. "
                 "Use the custom oversold box below the chart to backtest any % below the mean."
+            )
+            st.markdown(
+                render_risk_metrics_table_html(compute_risk_metrics(primary["prices"], None)),
+                unsafe_allow_html=True,
             )
 
     # 2. TICKER LOOKUP & ENTER TICKER
@@ -942,9 +952,14 @@ def render_compare_backtests_workspace():
                 ),
                 unsafe_allow_html=True,
             )
-            adj_custom_html = render_reversion_adjusted_html(custom_result, adf_pvalue)
+            adj_custom_html = render_reversion_adjusted_html(custom_result, adf_pvalue, prices=primary["prices"])
             if adj_custom_html:
                 st.markdown(adj_custom_html, unsafe_allow_html=True)
+            else:
+                st.markdown(
+                    render_risk_metrics_table_html(compute_risk_metrics(primary["prices"], None)),
+                    unsafe_allow_html=True,
+                )
             if custom_result.get("episodes"):
                 with st.expander(f"Inspect the {custom_result['episode_count']} historical buy episodes (≥ {custom_pct:.1f}% below mean)"):
                     st.dataframe(custom_result["episodes"], hide_index=True, use_container_width=True)

@@ -18,6 +18,7 @@ from backtesting_engine import (
 from mean_reversion_channels import CHANNELS, channel_readout, fit_channel, hit_probability
 from mean_reversion_chart import render_channel_chart
 from mean_reversion_readout import _current_quote, chart_position, headline_day_change, headline_price
+from risk_metrics import compute_risk_metrics, render_risk_metrics_table_html
 from stock_chart_api import load_stock_history, load_stock_name, normalize_stock_symbol
 from stock_ticker_lookup import render_ticker_lookup
 from ticker_access import can_analyze_ticker, render_ticker_unlock
@@ -493,9 +494,14 @@ def render_backtesting_workspace():
                 ),
                 unsafe_allow_html=True,
             )
-            adj_top_html = render_reversion_adjusted_html(top_result, adf_pvalue)
+            adj_top_html = render_reversion_adjusted_html(top_result, adf_pvalue, prices=primary["prices"])
             if adj_top_html:
                 st.markdown(adj_top_html, unsafe_allow_html=True)
+            else:
+                st.markdown(
+                    render_risk_metrics_table_html(compute_risk_metrics(primary["prices"], None)),
+                    unsafe_allow_html=True,
+                )
             if top_result.get("episodes"):
                 with st.expander(f"Inspect the {top_result['episode_count']} historical buy episodes (≥ {oversold_now:.1f}% below mean)"):
                     st.dataframe(top_result["episodes"], hide_index=True, use_container_width=True)
@@ -503,6 +509,10 @@ def render_backtesting_workspace():
             st.caption(
                 f"{primary['symbol']} is currently above its mean trendline. "
                 "Use the custom oversold box below the chart to backtest any % below the mean."
+            )
+            st.markdown(
+                render_risk_metrics_table_html(compute_risk_metrics(primary["prices"], None)),
+                unsafe_allow_html=True,
             )
 
     # 2. TICKER LOOKUP & ENTER TICKER (just like Page 1)
@@ -622,9 +632,14 @@ def render_backtesting_workspace():
                 ),
                 unsafe_allow_html=True,
             )
-            adj_custom_html = render_reversion_adjusted_html(custom_result, adf_pvalue)
+            adj_custom_html = render_reversion_adjusted_html(custom_result, adf_pvalue, prices=primary["prices"])
             if adj_custom_html:
                 st.markdown(adj_custom_html, unsafe_allow_html=True)
+            else:
+                st.markdown(
+                    render_risk_metrics_table_html(compute_risk_metrics(primary["prices"], None)),
+                    unsafe_allow_html=True,
+                )
             if custom_result.get("episodes"):
                 with st.expander(f"Inspect the {custom_result['episode_count']} historical buy episodes (≥ {custom_pct:.1f}% below mean)"):
                     st.dataframe(custom_result["episodes"], hide_index=True, use_container_width=True)

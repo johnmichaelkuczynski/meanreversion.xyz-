@@ -20,6 +20,7 @@ from mean_reversion_winner import (
     normalize_scores,
 )
 from mean_reversion_evidence import analyze_evidence
+from risk_metrics import compute_history_risk_metrics, render_risk_metrics_table_html
 from stock_chart_api import load_stock_history, load_stock_name, normalize_stock_symbol
 from stock_ticker_lookup import (
     render_ticker_lookup,
@@ -488,6 +489,11 @@ def _cached_reversion_evidence(primary):
     return analyze_evidence(primary)
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_risk_metrics(primary, adf_pvalue):
+    return compute_history_risk_metrics(primary, adf_pvalue=adf_pvalue)
+
+
 def _winner_reading(primary):
     """Share the weighted analysis and fixed-reference scores across readouts."""
     try:
@@ -658,6 +664,11 @@ def render_mean_reversion_workspace():
         render_stock_readout(
             primary, _cached_company_name(primary["symbol"]), reading[0], reading[1],
             channel=model,
+        )
+        _ev_adf_p = (reading[0] or {}).get("mean_reversion_evidence", {}).get("adf_pvalue")
+        st.markdown(
+            render_risk_metrics_table_html(_cached_risk_metrics(primary, _ev_adf_p)),
+            unsafe_allow_html=True,
         )
         projection_date, projection_shortcut, projection_restore = st.columns(
             [4, 1.2, 1.4], vertical_alignment="bottom",
